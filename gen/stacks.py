@@ -313,7 +313,7 @@ def reading_room():
     for sx in (-1.0, 1.0):
         for sz in (-0.45, 0.45):
             table.box(sx - 0.08, 0.0, sz - 0.08, sx + 0.08, 0.75, sz + 0.08, faces="+x-x+z-z", uv=(1.0, 1.0))
-    b.add("table", table, "wood", pos=(0.0, 0.0, -0.5))
+    b.add("table", table, "wood", pos=(-1.9, 0.0, -0.5))  # west of the start-to-door path
     # low cases along east and west walls
     for side, x in (("east", hx - 0.5), ("west", -hx)):
         m = Mesh()
