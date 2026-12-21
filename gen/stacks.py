@@ -43,7 +43,7 @@ def canvas(name, order, elements, visible=False):
 GOLD = (0.95, 0.76, 0.36)
 CANVASES = [
     canvas("hud", 0, [text("books", [12, 10, 120, 16], [0, 0], "Books 0/3"),
-                      text("keys", [12, 24, 200, 16], [0, 0], "", GOLD)]),
+                      text("keys", [12, 27, 200, 16], [0, 0], "", GOLD)]),
     canvas("prompt", 1, [text("line", [12, -20, 100, 16], [0, 1], "X  Use", GOLD)]),
     canvas("message", 2, [box("back", [0, -46, 0, 22], [0, 1], [1, 1]),
                           text("line", [16, -42, 290, 16], [0, 1], "")]),
@@ -137,11 +137,6 @@ def build(out):
     robe, face = archivist()
     write(os.path.join(out, "meshes", "archivist.mesh"), robe.json())
     write(os.path.join(out, "meshes", "face.mesh"), face.json())
-    # The heartbeat carries a speck of geometry far below the floor: an object with a mesh is
-    # ticked every frame, where a script-only object is not.
-    speck = Mesh()
-    speck.box(-0.02, -40.0, -0.02, 0.02, -39.96, 0.02, uv=(1.0, 1.0))
-    write(os.path.join(out, "meshes", "speck.mesh"), speck.json())
     cast = [
         obj("Player", components=[{"type": "player", "playerHeight": PLAYER_HEIGHT, "playerRadius": 0.4,
                                    "moveSpeed": 2.2, "sprintSpeed": 4.0, "turnSpeed": 150.0}]),
@@ -150,11 +145,8 @@ def build(out):
         obj("Face", components=[mesh_c("meshes/face.mesh", "textures/paper.png", flat=128),
                                 {"type": "script", "lua": "scripts/archivist.lua"}]),
     ]
-    # plain Lua libraries that publish themselves to _G, and the game's heartbeat (a mesh object so
-    # it is ticked every frame)
-    shared = [script("Library", "library"), script("Floor", "floor"),
-              obj("Ticker", components=[mesh_c("meshes/speck.mesh", "textures/wax.png", keep3d=True, flat=20),
-                                        {"type": "script", "lua": "scripts/ticker.lua"}])]
+    # plain Lua libraries that publish themselves to _G, and the game's heartbeat
+    shared = [script("Library", "library"), script("Floor", "floor"), script("Ticker", "ticker")]
 
     scenes = []
     for r in built:
@@ -178,7 +170,7 @@ def build(out):
     keep = [o for o in title.objects if o.get("startActive", True)
             and not any(c["type"] in ("trigger", "fixedCamera") for c in o["components"])]
     title.objects, title.cameras = [], []
-    title.camera((-0.9, 2.5, -3.6), 12.0, 14.0, h=190)
+    title.camera((-0.9, 2.9, -3.8), 12.0, 4.0, h=190)
     write(os.path.join(out, "title.scene"), scene(keep + title.objects + shared, TITLE))
 
     listing = [("title", ["title cam 1"])] + [(r.name, [c[0] for c in r.cameras]) for r in built]

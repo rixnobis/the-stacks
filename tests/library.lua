@@ -9,7 +9,25 @@
 
 local seeds = tonumber(arg and arg[1]) or 5000
 dofile(arg and arg[2] or "build/project/scripts/floor.lua")
-local Library = dofile("lua/library.lua")
+
+-- The console's numbers are 32-bit and its % is C's, which gives a negative for a negative,
+-- where desktop Lua gives a positive. So every `a % b` of the library is loaded here as
+-- `a % Console % b`, and Console stops the run on a value the two would disagree about.
+Console = setmetatable({}, {
+    __mod = function(l, r)
+        if r == Console then
+            if l < 0 then error("% of a negative number, " .. l .. ": the console answers differently", 2) end
+            if l >= 2 ^ 31 then error(l .. " does not fit the console's 32 bits", 2) end
+            Console.value = l
+            return Console
+        end
+        return Console.value % r
+    end,
+})
+local source = assert(io.open("lua/library.lua")):read("*a")
+local checked, sites = source:gsub(" %% ", " %% Console %% ")
+local Library = assert((loadstring or load)(checked, "@lua/library.lua"))()
+print(sites .. " uses of % checked against the console's")
 local blocks, SPEC = Blocks, FloorSpec
 
 -- plays a floor; the exact set of things that can be carried back to room 1

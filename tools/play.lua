@@ -2,7 +2,7 @@
 --
 -- It holds no hooks into the game: it reads the run's numbers out of the console's RAM
 -- (the engine's Persist table), makes the same floor with lua/library.lua, finds where the
--- archivist is by walking and turning and seeing which words of RAM follow, and then only
+-- archivist is by walking and turning and checking that the words of RAM follow, and then only
 -- ever presses buttons. Room to room it goes for the nearest thing it can reach, tries
 -- the first locked door it meets without its key, and shelves everything at the end.
 --
@@ -76,32 +76,20 @@ local function heading() return ram[turned] / 1024 * math.pi end
 local function calibrate(eye)
     local spots = {}
     for i = 0, WORDS - 3 do
-        if ram[i] == 0 and ram[i + 1] == eye and ram[i + 2] == 0 then spots[#spots + 1] = i end
+        if ram[i] == 0 and math.abs(ram[i + 1] - eye) < 8 and ram[i + 2] == 0 then spots[#spots + 1] = i end
     end
     press(UP, true) wait(24) press(UP, false) wait(6)
     for _, i in ipairs(spots) do
-        if math.abs(ram[i]) < 3 and math.abs(ram[i + 1] - eye) < 6 and ram[i + 2] > 10 and ram[i + 2] < 120 then
+        if math.abs(ram[i]) < 3 and math.abs(ram[i + 1] - eye) < 8 and ram[i + 2] > 10 and ram[i + 2] < 200 then
             at = at or i
         end
     end
     if not at then quit(1, 'cannot find the archivist among ' .. #spots) end
-    local s0 = ffi.new('int32_t[?]', WORDS)
-    ffi.copy(s0, ram, 0x200000)
+    -- the heading (half a turn is 1024) sits in the second word after the position
+    turned = at + 4
+    local before = ram[turned]
     press(RIGHT, true) wait(20) press(RIGHT, false) wait(8)
-    local s1 = ffi.new('int32_t[?]', WORDS)
-    ffi.copy(s1, ram, 0x200000)
-    wait(10)
-    local keep = {}
-    for i = 0, WORDS - 1 do
-        local v = s1[i]
-        if s0[i] == 0 and v == ram[i] and v > 40 and v < 900 then keep[#keep + 1] = i end
-    end
-    press(LEFT, true) wait(20) press(LEFT, false) wait(8)
-    for _, i in ipairs(keep) do
-        local v = ram[i]
-        if math.abs(v) < 40 or math.abs(v - 2048) < 40 then turned = turned or i end
-    end
-    if not turned then quit(1, 'cannot find the heading among ' .. #keep) end
+    if ram[turned] - before < 60 or ram[turned] - before > 900 then quit(1, 'turning does not move the heading') end
     say('archivist at %06x, heading at %06x', at * 4, turned * 4)
 end
 
@@ -189,7 +177,7 @@ local function play()
         local r, items = persist('room'), persist('items')
         local room = level.rooms[r]
         local book = room.book and not has(items, room.book - 1)
-        local key = room.key and not has(items, 7 + room.key)
+        local key = room.key and not has(items, 6 + room.key)
         if book or key then
             local spot = Spots[block().name][book and 'book' or 'key']
             walk(0, 0, 0.6)
@@ -212,10 +200,10 @@ local function play()
                 local n = queue[head]
                 head = head + 1
                 local o = level.rooms[n]
-                if (all and n == 1) or (not all and ((o.book and not has(items, o.book - 1)) or (o.key and not has(items, 7 + o.key)))) then goal = n end
+                if (all and n == 1) or (not all and ((o.book and not has(items, o.book - 1)) or (o.key and not has(items, 6 + o.key)))) then goal = n end
                 for d = 1, 4 do
                     local e = level.edges[o.links[d] or 0]
-                    if e and (e.lock == 0 or has(items, 7 + e.lock)) then
+                    if e and (e.lock == 0 or has(items, 6 + e.lock)) then
                         local to = e.a == n and e.b or e.a
                         if not first[to] then
                             first[to] = n == r and d or first[n]
@@ -228,7 +216,7 @@ local function play()
             if not bumped then
                 for d = 1, 4 do
                     local e = level.edges[room.links[d] or 0]
-                    if e and e.lock > 0 and not has(items, 7 + e.lock) then
+                    if e and e.lock > 0 and not has(items, 6 + e.lock) then
                         bumped = true
                         local a = block().arrive[d]
                         walk(0, 0, 0.5)
@@ -251,6 +239,10 @@ local function play()
                 tap(CROSS)
                 wait(30)
                 if persist('shelved') ~= 2 ^ level.books - 1 then quit(1, 'the shelf did not take the books') end
+                wait(60)
+                shot('the ending')
+                tap(START)
+                wait(240)       -- and back to the title, ready for another floor
                 quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, %d frames in all', seed, loads, worst, frame))
             end
             if not through(first[goal]) then quit(1, 'door ' .. first[goal] .. ' of room ' .. r .. ' did not open') end

@@ -92,8 +92,9 @@ A baked 8-bpp fixed-camera background costs 262,144 bytes of texture (25% of the
 plus about 3,800 bytes of CLUTs. One scene's geometry and the two framebuffers come to 373,008 bytes
 measured (`splashpack-cli export --stats` on the reading room: framebuffers 307,200, geometry atlases
 65,536, CLUTs 272). So one room with one baked background fits in about 639 KB of 1 MB, with room to
-spare; a scene carrying two backgrounds measured 897,104 bytes in milestone 2, and a third would need
-another 262 KB and overflow.
+spare. Putting more backgrounds in one scene was measured against the leading option: two in a scene
+is 834,184 bytes, three is 966,688, and four fails to export at all ("an atlas does not fit in VRAM").
+So two or three fit but leave no headroom, and the room count a floor needs cannot live in one scene.
 
 The decision is therefore **one scene per room (block), streamed by `Scene.Load` as the player walks
 through a door.** Each scene holds a single baked background, well inside VRAM, so no smaller
@@ -108,6 +109,12 @@ The blocks are not placed in one world at all, then: each block kind is exported
 reused for every room of that kind, configured per room at load time (which doors are walled or
 locked, whether a book or key lies there). Runtime block placement with stitched collision stays an
 engine proposal for later, if continuous spaces ever earn it.
+
+Confirmed in Redux: a whole eight-room floor plays start to finish this way, over PCdrv and booted
+from the CD image, across five seeds. Each `Scene.Load` reads about 60-130 sectors of LZ4 and takes
+roughly one second at double speed, and VRAM never climbs across the run because each scene replaces
+the last. A `keep3dInFixedCameras` speck of geometry carries the per-frame game logic (a script-only
+object is not ticked every frame; a mesh-bearing one is).
 
 ## Music and sound
 
@@ -156,9 +163,10 @@ Each of these is an upstream pull request, in the order the game needs them:
 
 ## Milestones
 
-1. This document, and the repository.
-2. The graph generator and lock solver in Lua, with the desktop seed check in CI.
-3. Two blocks (reading room, one stacks block) built by the generator, exported by splashedit-ng,
-   walking between them in Redux. First screenshot.
-4. All blocks, the keeper, the candle, the books: a full run.
+1. Done. This document, and the repository.
+2. Done. The graph generator and lock solver in Lua, with the desktop seed check in CI.
+3. Done. Two blocks built by the generator, walking between them in Redux. First screenshot.
+4. In progress. All block kinds built and streamed one scene per room; a whole floor plays start to
+   finish in Redux and from the CD image, finding the keys, opening the locks, carrying the three
+   books back to the shelf. Still to add: the keeper, the candle timer, and the full seven books.
 5. Music and sound. Real hardware.

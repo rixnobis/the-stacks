@@ -5,7 +5,7 @@
 -- Persist, as numbers:
 --   seed    the seed that makes the floor (Library.build's second result)
 --   room    the room the player is in, `door` the side they came in by (0: the start)
---   items   what has been picked up: bit b-1 for book b, bit 7+k for key k
+--   items   what has been picked up: bit b-1 for book b, bit 6+k for key k
 --   shelved books put back on the reading room's shelf
 --   turned  locks opened, bit k-1 for key k
 
@@ -89,7 +89,7 @@ local function leave(scene)
 end
 
 local function begin()
-    local _, seed, tries = Library.build(Timer.GetFrameCount() * 7907 % 1000000, Blocks, FloorSpec)
+    local _, seed, tries = Library.build(Timer.GetFrameCount() % 100000 * 7907 % 1000000, Blocks, FloorSpec)
     print("stacks: seed " .. seed .. " tries " .. tries)
     Persist.Set("seed", seed)
     Persist.Set("room", 1)
@@ -221,8 +221,12 @@ function Stacks.tick()
         show("message", false)
         sayUntil = 0
     end
-    if not room and (Input.IsPressed(1, Input.START) or Input.IsPressed(1, Input.CROSS)) then
-        if Scene.GetIndex() == 0 then begin() else leave(0) end
+    if not room then   -- the title, or the ending (Start only: Cross has just shelved the last book)
+        if Scene.GetIndex() ~= 0 then
+            if Input.IsPressed(1, Input.START) then leave(0) end
+        elseif Input.IsPressed(1, Input.START) or Input.IsPressed(1, Input.CROSS) then
+            begin()
+        end
     end
 end
 

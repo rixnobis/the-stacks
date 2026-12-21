@@ -29,7 +29,8 @@ function Library.random(seed)
         s1 = (157 * s1) % 32363
         s2 = (146 * s2) % 31727
         s3 = (142 * s3) % 31657
-        return (s1 - s2 + s3) % 32362 % n + 1
+        -- the console's % is C's, which keeps the sign: never hand it a negative
+        return (s1 - s2 + s3 + 32362) % 32362 % n + 1
     end
     for _ = 1, 4 do pick(1) end
     return pick
