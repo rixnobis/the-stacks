@@ -14,14 +14,14 @@ function onEnable(self)
 end
 
 function onUpdate(self, dt)
+    wait = wait - dt
+    if wait > 0 then return end
+    wait = 4096 * 4             -- looks about seven times a second
     local me = Actor.Find("Keeper")
     if near(Entity.GetPosition(self), Player.GetPosition()) then
         Stacks.caught()
         return
     end
-    wait = wait - dt
-    if wait > 0 then return end
-    wait = 4096 * 8             -- look about four times a second
     local sees = Agent.CanSee(me, Actor.GetPlayer())
     if sees then
         if not chasing then

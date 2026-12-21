@@ -1,10 +1,9 @@
 -- Something to pick up: it turns where it lies until it is taken.
 -- What it is comes from its name: "Book", "Key 1", "Key 2", "Stub".
-local STEP = FixedPoint.new(1) / 64
 local turn = FixedPoint.new(0)
 
 function onUpdate(self, dt)
-    turn = turn + STEP
+    turn._raw = (turn._raw + 64) % 8192     -- in place: a new number a frame is work for the collector
     Entity.SetRotationY(self, turn)
 end
 
