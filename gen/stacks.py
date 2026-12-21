@@ -274,93 +274,293 @@ def raw(metres):
     return round(metres / GTE_SCALING * 4096)
 
 
-# ---------------------------------------------------------------- blocks
+# ---------------------------------------------------------------- extra textures
+
+def tex_gold(x, y):
+    n = 16 * (noise(x, y, 21) - 0.5)
+    g = 150 + 40 * math.sin(x * 0.3) + n
+    return (g, g * 0.78, 30 + n)
 
 
-class Block:
-    def __init__(self, key, name, origin):
-        self.key, self.name, self.origin = key, name, origin
-        self.meshes = {}  # file stem -> Mesh
-        self.objects = []
-        self.portals = {}  # portal name -> dict
-
-    def add(self, stem, mesh, texture, static=True, pos=(0, 0, 0)):
-        path = f"meshes/{self.key}_{stem}.mesh"
-        self.meshes[path] = mesh
-        comps = [mesh_c(path, f"textures/{texture}.png")]
-        if static:
-            comps.append(STATIC)
-        self.objects.append(obj(f"{self.name} {' '.join(stem.split('_')).title()}", pos, components=comps))
+def tex_iron(x, y):
+    bar = (x % 16) < 3
+    n = 20 * (noise(x, y, 22) - 0.5)
+    base = 70 if bar else 30
+    return (base + n, base + n, base + 4 + n)
 
 
-def reading_room():
-    """8 x 8 m, door in the north wall. Start and end of a run: the shelf for the seven books."""
-    b = Block("reading", "Reading", (0.0, 0.0, 0.0))
-    hx, hz, door = 4.0, 4.0, (0.0, 1.4, 2.6)
-    b.add("floor", grid_floor(-hx, -hz, hx, hz), "flagstone")
-    b.add("threshold", grid_floor(-0.7, hz, 0.7, hz + WALL_THICK), "flagstone")
-    b.add("north_wall", wall("x", hz, -hx, hx, -1, door=door), "wall", static=False)
-    b.add("south_wall", wall("x", -hz, -hx, hx, +1), "wall", static=False)
-    b.add("east_wall", wall("z", hx, -hz, hz, -1), "wall", static=False)
-    b.add("west_wall", wall("z", -hx, -hz, hz, +1), "wall", static=False)
-    # the book shelf on the south wall: seven empty slots in a dark case
-    case = Mesh()
-    case.box(-2.0, 0.0, -hz, 2.0, 2.2, -hz + 0.5, faces="+x-x+y+z", uv=(1.0, 1.0))
-    b.add("book_shelf", case, "books")
-    # a reading table in the middle
-    table = Mesh()
-    table.box(-1.2, 0.75, -0.6, 1.2, 0.85, 0.6, uv=(1.0, 1.0))
-    for sx in (-1.0, 1.0):
-        for sz in (-0.45, 0.45):
-            table.box(sx - 0.08, 0.0, sz - 0.08, sx + 0.08, 0.75, sz + 0.08, faces="+x-x+z-z", uv=(1.0, 1.0))
-    b.add("table", table, "wood", pos=(-1.9, 0.0, -0.5))  # west of the start-to-door path
-    # low cases along east and west walls
-    for side, x in (("east", hx - 0.5), ("west", -hx)):
-        m = Mesh()
-        m.box(x, 0.0, -2.5, x + 0.5, 1.6, 2.5, faces=("-x" if side == "east" else "+x") + "+y+z-z", uv=(1.0, 1.0))
-        b.add(f"{side}_case", m, "books")
-    b.portals["north"] = {
-        "trigger_centre": (0.0, 1.0, hz - 0.5),
-        "trigger_size": (1.4, 2.0, 1.4),
-        "arrive": (0.0, hz - 2.0),  # x, z inside the room, coming back through this door
-        "arrive_yaw_pi": 1,  # facing -Z, away from the door
-    }
-    # camera: south-west corner, high, looking north-east across the room at the door
-    b.camera = {"pos": (-3.5, 3.3, -3.5), "yaw": 32.0, "pitch": 24.0, "h": 150}
-    b.light = {"pos": (0.0, 2.2, -0.5), "colour": (1.0, 0.72, 0.42), "intensity": 1.4, "range": 9.0}
-    return b
+def tex_stone_dark(x, y):
+    row = y // 16
+    bx = (x + (16 if row % 2 else 0)) % 32
+    if y % 16 < 2 or bx < 2:
+        return (30, 28, 26)
+    n = 14 * (noise(x, y, 23) - 0.5)
+    return (78 + n, 72 + n, 66 + n)
 
 
-def stacks_narrow(origin):
-    """4 m wide, 16 m long aisle between tall bookcases; door at the south end."""
-    b = Block("stacks", "Stacks", origin)
-    ox, _, oz = origin
-    hx, z0, z1, door = 2.0, -2.0, 14.0, (ox, 1.4, 2.6)
-    b.add("floor", grid_floor(ox - hx, z0, ox + hx, z1), "flagstone")
-    b.add("threshold", grid_floor(ox - 0.7, z0 - WALL_THICK, ox + 0.7, z0), "flagstone")
-    b.add("south_wall", wall("x", z0, ox - hx, ox + hx, +1, door=door), "wall", static=False)
-    b.add("north_wall", wall("x", z1, ox - hx, ox + hx, -1), "wall", static=False)
-    b.add("east_wall", wall("z", ox + hx, z0, z1, -1), "wall", static=False)
-    b.add("west_wall", wall("z", ox - hx, z0, z1, +1), "wall", static=False)
-    # bookcases down both sides in 3 m runs with a gap between runs
-    for side in (-1, 1):
-        for k, (a, c) in enumerate(((-1.0, 2.0), (3.0, 6.0), (7.0, 10.0), (11.0, 13.6))):
+EXTRA = {"gold": tex_gold, "iron": tex_iron, "darkstone": tex_stone_dark}
+
+# ---------------------------------------------------------------- the floor spec
+
+# one metre is raw(1) GTE units; game.lua recomputes these from millimetres.
+HALF = 4.0           # an 8 m square room
+WALL_H = 4.0
+DOORW, DOORH = 1.4, 2.6
+IN = 1.3             # how far inside a door the player arrives
+
+# which blocks exist, their doors (1 N, 2 E, 3 S, 4 W) and their scene index.
+# Scene 0 is the title; block b is scene b, so game.lua needs no table.
+BLOCKS = [
+    ("reading", (True, True, False, True), "flagstone"),    # scene 1
+    ("aisle", (True, False, True, False), "flagstone"),     # scene 2
+    ("cross", (True, True, True, True), "flagstone"),       # scene 3
+    ("scriptorium", (False, True, True, False), "flagstone"),  # scene 4
+    ("chapel", (True, False, True, True), "darkstone"),     # scene 5
+    ("alcove", (False, False, True, False), "flagstone"),   # scene 6
+]
+
+# ---------------------------------------------------------------- room pieces
+
+
+def hidden(o):
+    """An object packed but loaded hidden and without collision; game.lua shows it."""
+    o["startActive"] = False
+    return o
+
+
+def side_wall(m, d, floor_tex_unused):
+    """Add the wall on side d (1 N, 2 E, 3 S, 4 W) with a door opening."""
+    door = (0.0, DOORW, DOORH)
+    if d == 1:
+        m2 = wall("x", HALF, -HALF, HALF, -1, door=door)
+    elif d == 3:
+        m2 = wall("x", -HALF, -HALF, HALF, +1, door=door)
+    elif d == 2:
+        m2 = wall("z", HALF, -HALF, HALF, -1, door=door)
+    else:
+        m2 = wall("z", -HALF, -HALF, HALF, +1, door=door)
+    return m2
+
+
+def solid_wall(d):
+    if d == 1:
+        return wall("x", HALF, -HALF, HALF, -1)
+    if d == 3:
+        return wall("x", -HALF, -HALF, HALF, +1)
+    if d == 2:
+        return wall("z", HALF, -HALF, HALF, -1)
+    return wall("z", -HALF, -HALF, HALF, +1)
+
+
+def fill_box(d, inset, half_w, tex):
+    """A box filling door opening on side d, `inset` deep from the wall plane."""
+    m = Mesh()
+    if d in (1, 3):
+        z = HALF if d == 1 else -HALF
+        z0, z1 = (z - inset, z) if d == 1 else (z, z + inset)
+        m.box(-half_w, 0.0, z0, half_w, DOORH, z1, uv=(1.0, 1.0))
+    else:
+        x = HALF if d == 2 else -HALF
+        x0, x1 = (x - inset, x) if d == 2 else (x, x + inset)
+        m.box(x0, 0.0, -half_w, x1, DOORH, half_w, uv=(1.0, 1.0))
+    return m
+
+
+def door_trigger(d, scene_scripts):
+    pos = {1: (0, 1, HALF - 0.6), 2: (HALF - 0.6, 1, 0), 3: (0, 1, -HALF + 0.6), 4: (-HALF + 0.6, 1, 0)}[d]
+    size = (1.4, 2.0, 1.2) if d in (1, 3) else (1.2, 2.0, 1.4)
+    return obj(f"Door {d}", pos, components=[{"type": "trigger", "size": list(size), "lua": f"scripts/door{d}.lua"}])
+
+
+def item_obj(name, pos, tex, script="scripts/item.lua"):
+    m = Mesh()
+    m.box(-0.16, 0.45, -0.16, 0.16, 0.9, 0.16, uv=(0.5, 0.5))
+    return name, m, hidden(obj(name, pos, components=[
+        mesh_c(f"meshes/{name_key(name)}.mesh", f"textures/{tex}.png"),
+        {"type": "interactable", "radius": 2.0, "button": 14, "repeatable": False},
+        {"type": "script", "lua": script}]))
+
+
+def name_key(name):
+    return name.lower().replace(" ", "_")
+
+# ---------------------------------------------------------------- a block scene
+
+
+def props_for(name):
+    """Static decoration against the walls (never on the start-to-door paths), as meshes."""
+    out = {}
+    if name == "reading":
+        case = Mesh()
+        case.box(-1.0, 0.0, -HALF, 1.0, 2.2, -HALF + 0.5, faces="+x-x+y+z", uv=(1.0, 1.0))
+        out["books:shelfcase"] = case
+        table = Mesh()
+        table.box(2.3, 0.75, -0.6, 3.6, 0.85, 0.6, uv=(1.0, 1.0))
+        out["wood:table"] = table
+    elif name == "aisle":
+        for i, z in enumerate((-2.6, 0.4, 2.6)):
+            for side in (-1, 1):
+                m = Mesh()
+                x = side * (HALF - 0.3)
+                m.box(min(x, side * HALF), 0.0, z - 1.0, max(x, side * HALF), 3.0, z + 1.0,
+                      faces=("-x" if side > 0 else "+x") + "+y+z-z", uv=(1.0, 1.0))
+                out[f"books:case_{i}_{side}"] = m
+    elif name == "cross":
+        p = Mesh()
+        p.box(-0.5, 0.0, -0.5, 0.5, 3.2, 0.5, uv=(1.0, 1.0))
+        out["darkstone:pillar"] = p
+    elif name == "scriptorium":
+        for i, x in enumerate((-2.4, 2.4)):
             m = Mesh()
-            x_in = ox + side * (hx - 0.6)
-            x_out = ox + side * hx
-            xa, xb = min(x_in, x_out), max(x_in, x_out)
-            m.box(xa, 0.0, a, xb, 3.0, c, faces=("-x" if side > 0 else "+x") + "+z-z+y", uv=(1.0, 1.0))
-            b.add(f"case_{'e' if side > 0 else 'w'}{k}", m, "books")
-    b.portals["south"] = {
-        "trigger_centre": (ox, 1.0, z0 + 0.5),
-        "trigger_size": (1.4, 2.0, 1.4),
-        "arrive": (ox, z0 + 2.5),
-        "arrive_yaw_pi": 0,  # facing +Z, up the aisle
+            m.box(x - 0.8, 0.75, HALF - 1.0, x + 0.8, 0.85, HALF - 0.2, uv=(1.0, 1.0))
+            out[f"wood:desk_{i}"] = m
+    elif name == "chapel":
+        a = Mesh()
+        a.box(-1.2, 0.0, HALF - 1.0, 1.2, 1.1, HALF - 0.2, uv=(1.0, 1.0))
+        out["darkstone:altar"] = a
+    elif name == "alcove":
+        pl = Mesh()
+        pl.box(-0.6, 0.0, HALF - 1.0, 0.6, 1.0, HALF - 0.2, uv=(1.0, 1.0))
+        out["darkstone:plinth"] = pl
+    return out
+
+
+def block_scene(name, doors, floor_tex):
+    objects, meshes = [], {}
+
+    floor = grid_floor(-HALF, -HALF, HALF, HALF)
+    objects.append(obj(f"{name} floor", components=[mesh_c(f"meshes/{name}_floor.mesh", f"textures/{floor_tex}.png"), STATIC]))
+    meshes[f"meshes/{name}_floor.mesh"] = floor
+
+    for d in range(1, 5):
+        if doors[d - 1]:
+            w = side_wall(Mesh(), d, floor_tex)
+            meshes[f"meshes/{name}_wall{d}.mesh"] = w
+            objects.append(obj(f"{name} wall {d}", components=[mesh_c(f"meshes/{name}_wall{d}.mesh", "textures/wall.png")]))
+            objects.append(door_trigger(d, None))
+            bricks = fill_box(d, WALL_THICK, DOORW / 2, "wall")
+            meshes[f"meshes/{name}_bricks{d}.mesh"] = bricks
+            objects.append(hidden(obj(f"Bricks {d}", components=[
+                mesh_c(f"meshes/{name}_bricks{d}.mesh", "textures/wall.png"), STATIC])))
+            lock = fill_box(d, 0.12, DOORW / 2 - 0.05, "iron")
+            meshes[f"meshes/{name}_lock{d}.mesh"] = lock
+            objects.append(hidden(obj(f"Lock {d}", components=[
+                mesh_c(f"meshes/{name}_lock{d}.mesh", "textures/iron.png"), STATIC])))
+        else:
+            w = solid_wall(d)
+            meshes[f"meshes/{name}_wall{d}.mesh"] = w
+            objects.append(obj(f"{name} wall {d}", components=[mesh_c(f"meshes/{name}_wall{d}.mesh", "textures/wall.png")]))
+
+    for key, m in props_for(name).items():
+        tex, stem = key.split(":")
+        meshes[f"meshes/{name}_{stem}.mesh"] = m
+        objects.append(obj(f"{name} {stem}", components=[mesh_c(f"meshes/{name}_{stem}.mesh", f"textures/{tex}.png"), STATIC]))
+
+    # pickups: every block can hold a book or a key; game.lua shows the right one
+    for nm, pos, tex in (("Book", (1.6, 0, -1.2), "books"), ("Key 1", (-1.6, 0, 1.2), "gold"), ("Key 2", (1.6, 0, 1.4), "gold")):
+        n, m, o = item_obj(nm, pos, tex)
+        meshes[f"meshes/{name_key(n)}.mesh"] = m
+        objects.append(o)
+
+    if name == "reading":
+        # the book case is the shelf; a radius around it takes the carried books
+        objects.append(obj("Shelf", (0.0, 0.0, -HALF + 0.35), components=[
+            {"type": "interactable", "radius": 2.5, "button": 14, "repeatable": True},
+            {"type": "script", "lua": "scripts/shelf.lua"}]))
+        for b in range(1, FLOORSPEC_BOOKS + 1):
+            sm = Mesh()
+            x = -0.6 + 0.4 * (b - 1)
+            sm.box(x, 1.3, -HALF + 0.1, x + 0.22, 1.7, -HALF + 0.35, uv=(0.4, 0.4))
+            meshes[f"meshes/reading_shelved{b}.mesh"] = sm
+            objects.append(hidden(obj(f"Shelved {b}", components=[
+                mesh_c(f"meshes/reading_shelved{b}.mesh", "textures/books.png")])))
+
+    # player, body, ticker
+    start = (0.0, 0.0, -HALF + IN)
+    objects.append(obj("Player", start, components=[{
+        "type": "player", "playerHeight": PLAYER_HEIGHT, "playerRadius": 0.4, "moveSpeed": 2.0, "sprintSpeed": 4.0}]))
+    objects.append(obj("Archivist", start, components=[
+        mesh_c("meshes/archivist.mesh", "textures/robe.png"),
+        {"type": "script", "lua": "scripts/archivist.lua"}]))
+    objects.append(obj("Ticker", components=[{"type": "script", "lua": "scripts/ticker.lua"}]))
+
+    cam = obj(f"{name} cam", (-HALF + 0.7, 3.4, -HALF + 0.7), quat_yaw_pitch(35.0, 26.0), [{
+        "type": "fixedCamera", "h": 150, "layers": 4, "bitDepth": 8,
+        "showAtStart": True, "bakeQuality": "full", "bake": None}])
+    objects.append(cam)
+    objects.append(obj(f"{name} candle", (0.0, 2.2, 0.0), components=[{
+        "type": "light", "kind": "point", "color": [1.0, 0.72, 0.42], "intensity": 1.4,
+        "range": 10.0, "spotAngle": 30.0, "innerSpotAngle": 0.0, "enabled": True}]))
+
+    return scene_json(objects, gameplay=True), meshes
+
+
+def title_scene():
+    objects, meshes = [], {}
+    # a small lit niche to look at behind the title
+    floor = grid_floor(-2, -2, 2, 2)
+    objects.append(obj("floor", components=[mesh_c("meshes/title_floor.mesh", "textures/flagstone.png"), STATIC]))
+    meshes["meshes/title_floor.mesh"] = floor
+    back = wall("x", 2, -2, 2, -1)
+    meshes["meshes/title_back.mesh"] = back
+    objects.append(obj("back", components=[mesh_c("meshes/title_back.mesh", "textures/books.png")]))
+    objects.append(obj("title cam", (-1.6, 2.0, -1.8), quat_yaw_pitch(30.0, 20.0), [{
+        "type": "fixedCamera", "h": 150, "layers": 2, "bitDepth": 8,
+        "showAtStart": True, "bakeQuality": "full", "bake": None}]))
+    objects.append(obj("title candle", (0.0, 1.6, 0.0), components=[{
+        "type": "light", "kind": "point", "color": [1.0, 0.7, 0.4], "intensity": 1.6,
+        "range": 6.0, "spotAngle": 30.0, "innerSpotAngle": 0.0, "enabled": True}]))
+    objects.append(obj("Ticker", components=[{"type": "script", "lua": "scripts/ticker.lua"}]))
+    return scene_json(objects, gameplay=False), meshes
+
+
+FLOORSPEC_BOOKS = 3
+
+
+def canvases(gameplay):
+    def text(name, rect, amin, amax, value, colour=(1, 1, 1)):
+        return {"type": "text", "name": name, "visible": True, "rect": list(rect),
+                "anchorMin": list(amin), "anchorMax": list(amax), "color": list(colour), "text": value, "font": None}
+    if not gameplay:
+        return [{"name": "title", "visible": True, "sortOrder": 0, "defaultFont": None, "elements": [
+            text("name", [0, -40, 200, 24], [0.5, 0.5], [0.5, 0.5], "THE STACKS"),
+            text("hint", [0, 10, 240, 16], [0.5, 0.5], [0.5, 0.5], "Press Start", (0.7, 0.65, 0.5))]}]
+    return [
+        {"name": "hud", "visible": False, "sortOrder": 0, "defaultFont": None, "elements": [
+            text("books", [8, 8, 160, 16], [0, 0], [0, 0], "Books 0/3"),
+            text("keys", [8, 26, 200, 16], [0, 0], [0, 0], "", (0.9, 0.82, 0.4))]},
+        {"name": "message", "visible": False, "sortOrder": 1, "defaultFont": None, "elements": [
+            text("line", [0, -40, 300, 16], [0.5, 1], [0.5, 1], "")]},
+        {"name": "ending", "visible": False, "sortOrder": 2, "defaultFont": None, "elements": [
+            text("line", [0, -10, 320, 32], [0.5, 0.5], [0.5, 0.5], "The bell rings. You kept the library.")]},
+    ]
+
+
+def scene_json(objects, gameplay):
+    # The graph generator and the block set are plain Lua libraries: they publish
+    # themselves to _G and are carried by two script-only objects so the exporter
+    # packs them and their top level runs before any onUpdate.
+    codex = [
+        obj("Codex library", components=[{"type": "script", "lua": "scripts/library.lua"}]),
+        obj("Codex floor", components=[{"type": "script", "lua": "scripts/floor.lua"}]),
+    ]
+    return {
+        "format": "splashedit-ng/scene",
+        "version": 1,
+        "settings": {
+            "gteScaling": GTE_SCALING,
+            "sceneType": "interior",
+            "fog": {"enabled": False, "color": [0.05, 0.04, 0.03], "density": 5},
+            "networkId": "",
+            "script": "scripts/game.lua",
+            "ambient": [0.12, 0.10, 0.09],
+        },
+        "objects": codex + objects,
+        "canvases": canvases(gameplay),
     }
-    # camera: by the door, high, looking up the aisle
-    b.camera = {"pos": (ox + 1.4, 3.4, z0 + 0.6), "yaw": -8.0, "pitch": 22.0, "h": 150}
-    b.light = {"pos": (ox, 2.4, 5.0), "colour": (1.0, 0.70, 0.40), "intensity": 1.3, "range": 10.0}
-    return b
+
+
+# ---------------------------------------------------------------- build
 
 
 def player_body():
@@ -372,88 +572,57 @@ def player_body():
     return m
 
 
-DOOR_SCRIPT = """-- Generated by gen/stacks.py: the {here} side of the door to {there}.
--- Walking into this box moves the player to the {there} side and cuts to its camera.
-function onTriggerEnter(index)
-    Player.SetPosition({x}, {y}, {z})
-    Player.SetRotation({{x = 0, y = {yaw}, z = 0}})
-    Background.Show("{camera}")
-end
-"""
-
-
 def build(out):
     if os.path.isdir(out):
         shutil.rmtree(out)
     for d in ("meshes", "textures", "scripts"):
         os.makedirs(os.path.join(out, d))
-    for name, fn in TEXTURES.items():
+    for name, fn in list(TEXTURES.items()) + list(EXTRA.items()):
         png(os.path.join(out, "textures", name + ".png"), 64, 64, fn)
 
-    blocks = [reading_room(), stacks_narrow((40.0, 0.0, 0.0))]
-    joins = [(("reading", "north"), ("stacks", "south"))]
-    by_key = {b.key: b for b in blocks}
-
-    objects = []
-    for b in blocks:
-        cam = b.camera
-        children = list(b.objects)
-        children.append(obj(f"{b.name} cam", cam["pos"], quat_yaw_pitch(cam["yaw"], cam["pitch"]), [{
-            "type": "fixedCamera", "h": cam["h"], "layers": 4, "bitDepth": 8,
-            "showAtStart": b.key == "reading", "bakeQuality": "full", "bake": None}]))
-        lt = b.light
-        children.append(obj(f"{b.name} candle", lt["pos"], components=[{
-            "type": "light", "kind": "point", "color": list(lt["colour"]), "intensity": lt["intensity"],
-            "range": lt["range"], "spotAngle": 30.0, "innerSpotAngle": 0.0, "enabled": True}]))
-        objects.append(obj(b.name, components=[], children=children))
-        for path, m in b.meshes.items():
-            with open(os.path.join(out, path), "w") as f:
-                json.dump(m.json(), f, indent=1)
-
-    for (ka, pa), (kb, pb) in joins:
-        for (k_here, p_here), (k_there, p_there) in (((ka, pa), (kb, pb)), ((kb, pb), (ka, pa))):
-            here, there = by_key[k_here], by_key[k_there]
-            ph, pt = here.portals[p_here], there.portals[p_there]
-            script = f"scripts/door_{k_here}_{p_here}.lua"
-            ax, az = pt["arrive"]
-            with open(os.path.join(out, script), "w") as f:
-                f.write(DOOR_SCRIPT.format(
-                    here=here.name.lower(), there=there.name.lower(),
-                    x=raw(ax), y=raw(-PLAYER_HEIGHT), z=raw(az),
-                    yaw=pt["arrive_yaw_pi"], camera=f"{there.name} cam"))
-            objects.append(obj(f"Door {here.name} {p_here}", ph["trigger_centre"], components=[{
-                "type": "trigger", "size": list(ph["trigger_size"]), "lua": script}]))
+    # scripts
+    for src in ("game.lua", "archivist.lua", "item.lua", "shelf.lua", "library.lua"):
+        shutil.copy(os.path.join(ROOT, "lua", src), os.path.join(out, "scripts", src))
+    # the generator owns the block set the game reads; write it beside the scripts
+    shutil.copy(os.path.join(ROOT, "gen", "floor.lua"), os.path.join(out, "scripts", "floor.lua"))
+    with open(os.path.join(out, "scripts", "ticker.lua"), "w") as f:
+        f.write("-- Drives the game each frame, in every scene.\nfunction onUpdate(self, dt)\n    Stacks.tick()\nend\n")
+    for d in range(1, 5):
+        with open(os.path.join(out, "scripts", f"door{d}.lua"), "w") as f:
+            f.write(f"-- Walking into the side-{d} doorway.\nfunction onTriggerEnter(index)\n    Stacks.door({d})\nend\n")
 
     body = player_body()
     with open(os.path.join(out, "meshes/archivist.mesh"), "w") as f:
         json.dump(body.json(), f, indent=1)
-    shutil.copy(os.path.join(ROOT, "lua", "archivist.lua"), os.path.join(out, "scripts", "archivist.lua"))
-    start = (0.0, 0.0, -2.5)
-    objects.append(obj("Player", start, components=[{
-        "type": "player", "playerHeight": PLAYER_HEIGHT, "playerRadius": 0.4, "moveSpeed": 2.0, "sprintSpeed": 4.0}]))
-    objects.append(obj("Archivist", start, components=[
-        mesh_c("meshes/archivist.mesh", "textures/robe.png"),
-        {"type": "script", "lua": "scripts/archivist.lua"}]))
 
-    scene = {
-        "format": "splashedit-ng/scene",
-        "version": 1,
-        "settings": {
-            "gteScaling": GTE_SCALING,
-            "sceneType": "interior",
-            "fog": {"enabled": False, "color": [0.05, 0.04, 0.03], "density": 5},
-            "networkId": "",
-            "script": None,
-            "ambient": [0.12, 0.10, 0.09],
-        },
-        "objects": objects,
-    }
-    with open(os.path.join(out, "the_stacks.scene"), "w") as f:
+    scenes = []
+    # title is scene 0
+    tscene, tmeshes = title_scene()
+    for path, m in tmeshes.items():
+        with open(os.path.join(out, path), "w") as f:
+            json.dump(m.json(), f, indent=1)
+    write_scene(out, "title.scene", tscene)
+    scenes.append("title.scene")
+
+    for name, doors, floor_tex in BLOCKS:
+        scene, meshes = block_scene(name, doors, floor_tex)
+        for path, m in meshes.items():
+            with open(os.path.join(out, path), "w") as f:
+                json.dump(m.json(), f, indent=1)
+        write_scene(out, f"{name}.scene", scene)
+        scenes.append(f"{name}.scene")
+
+    with open(os.path.join(out, "disc.json"), "w") as f:
+        json.dump({"volume": "THESTACKS", "licence": "psxsplash", "tracks": []}, f, indent=2)
+    return scenes
+
+
+def write_scene(out, fname, scene):
+    with open(os.path.join(out, fname), "w") as f:
         json.dump(scene, f, indent=2)
         f.write("\n")
-    return os.path.join(out, "the_stacks.scene")
 
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "project")
-    print(build(out))
+    print("\n".join(build(out)))

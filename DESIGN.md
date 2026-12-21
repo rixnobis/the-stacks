@@ -86,6 +86,29 @@ classic way.
 - Low-key lighting: the player carries a candle, which is a point light. The lantern lights the dark
   rooms.
 
+## VRAM and streaming (decided 2026-12-21)
+
+A baked 8-bpp fixed-camera background costs 262,144 bytes of texture (25% of the PS1's 1 MB of VRAM)
+plus about 3,800 bytes of CLUTs. One scene's geometry and the two framebuffers come to 373,008 bytes
+measured (`splashpack-cli export --stats` on the reading room: framebuffers 307,200, geometry atlases
+65,536, CLUTs 272). So one room with one baked background fits in about 639 KB of 1 MB, with room to
+spare; a scene carrying two backgrounds measured 897,104 bytes in milestone 2, and a third would need
+another 262 KB and overflow.
+
+The decision is therefore **one scene per room (block), streamed by `Scene.Load` as the player walks
+through a door.** Each scene holds a single baked background, well inside VRAM, so no smaller
+backgrounds and no lower bit depth are needed. The engine frees the old scene's VRAM, SPU and
+splashpack before it uploads the next (`SceneManager::loadScene`), so transitions replace VRAM rather
+than accumulate it. The whole floor is generated once per run from a seed and re-derived in each room
+from that seed, and what the player has done travels between rooms in `Persist` (books and keys held,
+locks turned, books shelved). A door is a trigger that sets the destination and loads its scene; the
+camera cut is free because the new scene starts on its own background.
+
+The blocks are not placed in one world at all, then: each block kind is exported as its own scene and
+reused for every room of that kind, configured per room at load time (which doors are walled or
+locked, whether a book or key lies there). Runtime block placement with stitched collision stays an
+engine proposal for later, if continuous spaces ever earn it.
+
 ## Music and sound
 
 - XM modules, written by a Python script in the same way as the FORTY-ONE CYCLES score: every
