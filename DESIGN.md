@@ -50,9 +50,8 @@ count and lock depth.
 ### Why rooms do not need to be stitched
 
 With fixed cameras, the player only ever sees one room. So v1 does not place geometry at runtime at
-all: every block lives in the scene at its own fixed spot, far from the others, and walking through a
-portal moves the player to the matching portal of the target block and cuts the camera. The graph
-decides which block is behind which door; the blocks themselves never move. That avoids runtime
+all: every block is a scene of its own, and walking through a door loads the target block's scene with
+the player at the matching door. The graph decides which block is behind which door. That avoids runtime
 collision and navigation stitching completely.
 
 If the gameplay shows that real continuous spaces (a long gallery seen from two rooms) are worth it,
@@ -88,16 +87,14 @@ classic way.
 
 ## VRAM and streaming (decided 2026-12-21)
 
-A baked 8-bpp fixed-camera background costs 262,144 bytes of texture (25% of the PS1's 1 MB of VRAM)
-plus about 3,800 bytes of CLUTs. One scene's geometry and the two framebuffers come to 373,008 bytes
-measured (`splashpack-cli export --stats` on the reading room: framebuffers 307,200, geometry atlases
-65,536, CLUTs 272). So one room with one baked background fits in about 639 KB of 1 MB, with room to
-spare. Putting more backgrounds in one scene was measured against the leading option: two in a scene
-is 834,184 bytes, three is 966,688, and four fails to export at all ("an atlas does not fit in VRAM").
-So two or three fit but leave no headroom, and the room count a floor needs cannot live in one scene.
+Measured with `splashpack-cli export --stats`, framebuffers (307,200 bytes) and room textures included,
+out of 1,048,576: the rooms with one baked 8-bpp camera take 570,856 to 636,560 bytes, the aisle with
+two takes 834,184, a third camera in that scene makes it 966,688, and a fourth does not export ("an
+atlas does not fit in VRAM"). A floor needs eight cameras or more, so a scene per floor is out. Halving
+the backgrounds would still not get there, and would cost the picture.
 
 The decision is therefore **one scene per room (block), streamed by `Scene.Load` as the player walks
-through a door.** Each scene holds a single baked background, well inside VRAM, so no smaller
+through a door.** Each scene holds one or two baked backgrounds, well inside VRAM, so no smaller
 backgrounds and no lower bit depth are needed. The engine frees the old scene's VRAM, SPU and
 splashpack before it uploads the next (`SceneManager::loadScene`), so transitions replace VRAM rather
 than accumulate it. The whole floor is generated once per run from a seed and re-derived in each room
@@ -110,11 +107,10 @@ reused for every room of that kind, configured per room at load time (which door
 locked, whether a book or key lies there). Runtime block placement with stitched collision stays an
 engine proposal for later, if continuous spaces ever earn it.
 
-Confirmed in Redux: a whole eight-room floor plays start to finish this way, over PCdrv and booted
-from the CD image, across five seeds. Each `Scene.Load` reads about 60-130 sectors of LZ4 and takes
-roughly one second at double speed, and VRAM never climbs across the run because each scene replaces
-the last. A `keep3dInFixedCameras` speck of geometry carries the per-frame game logic (a script-only
-object is not ticked every frame; a mesh-bearing one is).
+Played in Redux: whole eight-room floors, four seeds over PCdrv and one booted from the CD image. From
+the CD, a door took 97 to 150 frames at 60 Hz from the last frame in one room to standing in the next,
+fade included, with 62 to 126 sectors to read. That is the price of the plan, and it is about what the
+genre's door sequences always cost.
 
 ## Music and sound
 
@@ -127,7 +123,7 @@ object is not ticked every frame; a mesh-bearing one is).
 
 ## Content in code
 
-- `gen/` (Python) writes the splashedit-ng project: one scene per floor set, every block, the
+- `gen/` (Python) writes the splashedit-ng project: one scene per block, the
   imported assets with their import settings, and the Lua scripts.
 - `lua/` is the game: the graph generator, the lock solver, the player, the keeper, the candle, the
   UI. It is copied into the project as ordinary splashedit-ng scripts.
