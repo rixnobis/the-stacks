@@ -8,20 +8,33 @@
 --   items   what has been picked up: bit b-1 for book b, bit 6+k for key k
 --   shelved books put back on the reading room's shelf
 --   turned  locks opened, bit k-1 for key k
+--   candle  what is left of the candle, in the engine's dt (122880 a second); at 0 the night ends
+--   kroom, kdoor, kstep, kleft   the keeper: his room, the side he came in by, how many
+--           moves he has made, and the dt until he makes the next
+--   stubs   candle stubs picked up, bit r-1 for the stub in room r
 
 local COMPASS = { "north", "east", "south", "west" }
 local KEYS = { "iron", "brass" }
-local FADE = 6          -- frames, each way, through a door
-local SAY = 100         -- frames a message stays
+local FADE = 6             -- frames, each way, through a door
+local SAY = 100            -- frames a message stays
+local SECOND = 30 * 4096   -- onUpdate's dt counts 4096 for a thirtieth of a second
+local CANDLE = 25 * 60 * SECOND
+local STUB = 3 * 60 * SECOND
+local ROUND = 22 * SECOND      -- the keeper gives each room this long
+local SNUFF = 2 * 60 * SECOND  -- what being caught costs
 
 local level, room, block
 local leaving, frame, sayUntil = nil, 0, 0
+local kroom, kdoor, kstep, kleft = 0, 0, 0, 0
+local kgoal, kturn = nil, false  -- the door the keeper will leave by; whether he is walking to it
+local candle, shown = 0, nil     -- Persist's candle while in a room, and the seconds on the HUD
 
 local function has(mask, bit)
     return mask % (2 * bit) >= bit
 end
 
-local BITS = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024 }
+local BITS = { 1 }
+for i = 2, 24 do BITS[i] = 2 * BITS[i - 1] end
 
 local function get(key)
     return Persist.Get(key) or 0
@@ -63,6 +76,23 @@ local function hud()
     text("hud", "keys", held)
 end
 
+-- the candle, as minutes:seconds, from frames left
+local function clock()
+    local s = candle + SECOND - 1   -- rounded up: 0:00 is truly out
+    s = (s - s % SECOND) / SECOND
+    if s == shown then return end
+    shown = s
+    local low = s % 60
+    text("hud", "candle", (s - low) / 60 .. (low < 10 and ":0" or ":") .. low)
+end
+
+-- is there a candle stub to find in room r tonight: a room with nothing else in it,
+-- on alternate rooms by the seed, never the reading room
+local function stubAt(r)
+    local o = level.rooms[r]
+    return r > 1 and not o.book and not o.key and (get("seed") + r) % 2 == 0
+end
+
 local function freeze()
     for a = 0, 10 do Player.SetAction(a, nil) end
 end
@@ -82,14 +112,23 @@ local function controls()
     Player.SetAction(PlayerAction.Interact, { Input.CROSS })
 end
 
+local keeperIn
+
 local function leave(scene)
     freeze()
+    if room then
+        Persist.Set("candle", candle)
+        Persist.Set("kroom", kroom)
+        Persist.Set("kdoor", kdoor)
+        Persist.Set("kstep", kstep)
+        Persist.Set("kleft", kleft)
+    end
     Screen.FadeOut(0, 0, 0, FADE)
     leaving = { scene = scene, at = frame + FADE }
 end
 
 local function begin()
-    local _, seed, tries = Library.build(Timer.GetFrameCount() % 100000 * 7907 % 1000000, Blocks, FloorSpec)
+    local floor, seed, tries = Library.build(Timer.GetFrameCount() % 100000 * 7907 % 1000000, Blocks, FloorSpec)
     print("stacks: seed " .. seed .. " tries " .. tries)
     Persist.Set("seed", seed)
     Persist.Set("room", 1)
@@ -97,6 +136,12 @@ local function begin()
     Persist.Set("items", 0)
     Persist.Set("shelved", 0)
     Persist.Set("turned", 0)
+    Persist.Set("candle", CANDLE)
+    Persist.Set("stubs", 0)
+    Persist.Set("kroom", Library.keeper(floor))
+    Persist.Set("kdoor", 0)
+    Persist.Set("kstep", 0)
+    Persist.Set("kleft", ROUND)
     leave(Blocks[1].scene)
 end
 
@@ -130,17 +175,95 @@ function onSceneCreationEnd()
     if room.block == 1 then
         for b = 1, count(get("shelved"), level.books) do Entity.SetActive(Entity.Find("Shelved " .. b), true) end
     end
+    if stubAt(get("room")) and not has(get("stubs"), BITS[get("room")]) then
+        Entity.SetActive(Entity.Find("Stub"), true)
+    end
     local at = block.arrive[get("door")]
     Player.SetPosition(at.x, at.y, at.z)
     Player.SetRotation({ x = 0, y = FixedPoint.new(at.quarter) / 2, z = 0 })
     Background.Show(at.cam)
+    candle = get("candle")
+    kroom, kdoor, kstep, kleft = get("kroom"), get("kdoor"), get("kstep"), get("kleft")
     hud()
+    clock()
     show("hud", true)
     Screen.FadeOut(0, 0, 0, 0)
     Screen.FadeIn(FADE)
+    if get("caught") == 1 then
+        Persist.Set("caught", 0)
+        say("He pinched your candle. Two minutes.")
+    end
+    if kroom == get("room") then keeperIn() end
+end
+
+-- where a door is, as the keeper's feet see it
+local function spot(d)
+    local at = block.arrive[d]
+    return { x = FixedPoint.newFromRaw(at.x), y = FixedPoint.new(0), z = FixedPoint.newFromRaw(at.z) }
+end
+
+-- The keeper is in this room: he stands at the door he came by and starts across.
+function keeperIn()
+    local body = Entity.Find("Keeper")
+    local d = kdoor
+    if d == get("door") then d = 0 end       -- never on top of the player: he is mid-room already
+    Entity.SetPosition(body, spot(d))
+    Entity.SetActive(body, true)
+    kturn = false
+    kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor)
+    say("The keeper is here.")
+end
+
+local function keeperOut()
+    Agent.Stop(Actor.Find("Keeper"))
+    Entity.SetActive(Entity.Find("Keeper"), false)
+end
+
+-- his next move, on to the room behind the door he was making for
+local function keeperMoves()
+    local here = get("room")
+    if kroom == here then keeperOut() end
+    kstep, kleft = kstep + 1, ROUND
+    local d = Library.round(level, get("seed"), kstep, kroom, kdoor)
+    if not d then return end
+    local edge = level.edges[level.rooms[kroom].links[d]]
+    kroom = edge.a == kroom and edge.b or edge.a
+    kdoor = Library.opposite(d)
+    if kroom == here then
+        keeperIn()
+        return
+    end
+    for side = 1, 4 do      -- next door: his steps are heard
+        local e = level.edges[room.links[side]]
+        if e and (e.a == kroom or e.b == kroom) then say("Footsteps, to the " .. COMPASS[side] .. ".") end
+    end
 end
 
 local Stacks = {}
+
+-- He sees the archivist, or has reached them. Called by the keeper's own script.
+function Stacks.caught()
+    if leaving or not room then return end
+    candle = candle - SNUFF
+    if candle < SECOND then candle = SECOND end
+    keeperMoves()
+    Persist.Set("room", 1)
+    Persist.Set("door", 0)
+    Persist.Set("caught", 1)
+    leave(Blocks[1].scene)
+end
+
+-- Where he walks next: to the door he will leave by, back to where he came in, and round
+-- again until his time in the room is up. `again`: he lost sight of the archivist on the way.
+function Stacks.keeperGoal(again)
+    if not again then kturn = not kturn end
+    if kturn then return spot(kgoal or 0) end
+    return spot(kdoor ~= kgoal and kdoor or 0)
+end
+
+function Stacks.seen()
+    say("He has seen you.")
+end
 
 -- walking into the door on side d
 function Stacks.door(d)
@@ -166,16 +289,37 @@ function Stacks.door(d)
 end
 
 function Stacks.take(self, kind, k)
-    if leaving then return end
+    if leaving or not room then return end
     Entity.SetActive(self, false)
     if kind == "book" then
         mark("items", BITS[room.book])
         say("A chained book. " .. count(get("items"), level.books) .. " of " .. level.books .. ".")
+    elseif kind == "stub" then
+        mark("stubs", BITS[get("room")])
+        candle = candle + STUB
+        clock()
+        say("A candle stub: three more minutes.")
+        return
     else
         mark("items", BITS[7 + k])
         say("The " .. KEYS[k] .. " key.")
     end
     hud()
+end
+
+-- the run is over; `line` is the first line of the ending card
+local function endrun(line)
+    freeze()
+    for _, name in ipairs({ "Shelf", "Book", "Key 1", "Key 2", "Stub" }) do
+        local thing = Entity.Find(name)
+        if thing then Interact.SetEnabled(thing, false) end
+    end
+    if kroom == get("room") then keeperOut() end
+    room = nil
+    show("hud", false)
+    show("message", false)
+    text("ending", "line", line)
+    show("ending", true)
 end
 
 function Stacks.shelve()
@@ -190,11 +334,7 @@ function Stacks.shelve()
     local n = count(get("shelved"), level.books)
     for b = 1, n do Entity.SetActive(Entity.Find("Shelved " .. b), true) end
     if n == level.books then
-        freeze()
-        room = nil
-        show("hud", false)
-        show("message", false)
-        show("ending", true)
+        endrun("Every book is home.")
         print("stacks: finished")
     elseif fresh > 0 then
         say((level.books - n) .. " more to find.")
@@ -208,7 +348,7 @@ function Stacks.camera(name)
 end
 
 -- once a frame, from the Ticker object
-function Stacks.tick()
+function Stacks.tick(dt)
     frame = frame + 1
     if leaving then
         if frame >= leaving.at then
@@ -220,6 +360,17 @@ function Stacks.tick()
     if sayUntil > 0 and frame >= sayUntil then
         show("message", false)
         sayUntil = 0
+    end
+    if room then       -- a run is on: the candle burns, not counting door loads
+        kleft = kleft - dt
+        if kleft <= 0 then keeperMoves() end
+        candle = candle - dt
+        if candle < 0 then candle = 0 end
+        clock()
+        if candle == 0 then
+            endrun("The candle is out: " .. count(get("shelved"), level.books) .. " of " .. level.books .. " shelved.")
+            print("stacks: candle out")
+        end
     end
     if not room then   -- the title, or the ending (Start only: Cross has just shelved the last book)
         if Scene.GetIndex() ~= 0 then

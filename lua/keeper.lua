@@ -1,0 +1,35 @@
+-- The keeper, in the room. The engine walks him along the floor; this decides where:
+-- up and down between the door he leaves by and the one he came by, or after the archivist
+-- while he can see them.
+local REACH = 900               -- raw units squared: about 0.75 m
+local chasing, wait = false, 0
+
+local function near(a, b)
+    local dx, dz = a.x._raw - b.x._raw, a.z._raw - b.z._raw
+    return dx * dx + dz * dz < REACH
+end
+
+function onEnable(self)
+    chasing, wait = false, 0
+end
+
+function onUpdate(self, dt)
+    local me = Actor.Find("Keeper")
+    if near(Entity.GetPosition(self), Player.GetPosition()) then
+        Stacks.caught()
+        return
+    end
+    wait = wait - dt
+    if wait > 0 then return end
+    wait = 4096 * 8             -- look about four times a second
+    local sees = Agent.CanSee(me, Actor.GetPlayer())
+    if sees then
+        if not chasing then
+            Agent.SetTarget(me, Actor.GetPlayer())
+            Stacks.seen()
+        end
+    elseif chasing or not Agent.IsMoving(me) then
+        Agent.MoveTo(me, Stacks.keeperGoal(chasing))
+    end
+    chasing = sees
+end

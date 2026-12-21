@@ -7,11 +7,15 @@
 -- the first locked door it meets without its key, and shelves everything at the end.
 --
 -- Environment: PLAY_LUA (project scripts directory), PLAY_OUT, START_FRAME (when to press
--- Start on the title: another frame is another floor), PLAY_LIMIT (frames).
+-- Start on the title: another frame is another floor), PLAY_LIMIT (frames), PLAY_BURN
+-- (seconds: sets the candle this short at the first door, and PLAY_MEET=1
+-- (puts the keeper in the second room), the only things it ever writes.
 
 local ffi = require('ffi')
 local bit = require('bit')
 local scripts, outdir = os.getenv('PLAY_LUA'), os.getenv('PLAY_OUT')
+local burn = tonumber(os.getenv('PLAY_BURN') or '')
+local meet = os.getenv('PLAY_MEET')
 local startFrame, limit = tonumber(os.getenv('START_FRAME') or 600), tonumber(os.getenv('PLAY_LIMIT') or 60000)
 dofile(scripts .. '/library.lua')
 dofile(scripts .. '/floor.lua')
@@ -41,7 +45,10 @@ local function shot(name)
     print('SHOT ' .. frame .. ' ' .. ss.width .. ' ' .. ss.height .. ' ' .. name)
 end
 
+local isCaught = function() return false end
+local CAUGHT = {}               -- thrown when the keeper has the archivist: whatever was going on is off
 local function quit(code, why)
+    if code ~= 0 and isCaught() then error(CAUGHT) end
     say('%s', why)
     shot(code == 0 and 'finished' or 'failed')
     PCSX.quit(code)
@@ -66,7 +73,15 @@ local function persist(key)
     end
     return 0
 end
+local function setPersist(key, value)
+    for i = 0, 15 do
+        local a = table0 + 40 * i
+        if bytes[a + 36] == 1 and ffi.string(bytes + a) == key then ram[(a + 32) / 4] = value end
+    end
+end
 local function has(mask, b) return bit.band(mask, bit.lshift(1, b)) ~= 0 end
+
+isCaught = function() return table0 and persist('caught') == 1 end
 
 local at, turned            -- word indices of the player's position and heading
 local function here() return ram[at] / M, ram[at + 2] / M end
@@ -97,6 +112,10 @@ end
 local function walk(x, z, near, stop)
     local idle, bestd = 0, 1e9
     while true do
+        if isCaught() then
+            for _, b in ipairs({ UP, LEFT, RIGHT, SQUARE }) do press(b, false) end
+            error(CAUGHT)
+        end
         if stop and stop() then break end
         local px, pz = here()
         local dx, dz = x - px, z - pz
@@ -149,7 +168,7 @@ local function play()
     shot('first room')
     calibrate(Blocks[1].arrive[0].y)
 
-    local visited, bumped, loads, worst = { [1] = true }, false, 0, 0
+    local visited, bumped, loads, worst, catches = { [1] = true }, false, 0, 0, 0
     local function through(d)
         local from = persist('room')
         local a = block().arrive[d]
@@ -158,7 +177,18 @@ local function play()
         walk(a.x / M, a.z / M, 0.4)
         walk(gx, gz, 0.1, function() return persist('room') ~= from end)
         if persist('room') == from then return false end
+        if isCaught() then error(CAUGHT) end
         local t0 = frame
+        if meet then        -- the keeper is put in the next room, just come in and in no hurry
+            wait(3)
+            setPersist('kroom', persist('room'))
+            setPersist('kdoor', 0)
+            setPersist('kleft', 60 * 122880)
+        end
+        if burn then        -- the last seconds of the candle, to see the night end
+            wait(3)
+            setPersist('candle', burn * 122880)
+        end
         while not arrived() do
             coroutine.yield()
             if frame - t0 > 1200 then quit(1, 'room ' .. persist('room') .. ' never came up') end
@@ -166,6 +196,28 @@ local function play()
         loads, worst = loads + 1, math.max(worst, frame - t0)
         say('room %d -> room %d (%s) in %d frames', from, persist('room'), block().name, frame - t0)
         wait(40)
+        if burn then
+            shot('the last of the candle')
+            wait(burn * 60 + 120)
+            shot('the candle is out')
+            tap(START)
+            wait(240)
+            quit(0, 'FINISHED by candle')
+        end
+        if meet then
+            local had, t = persist('candle'), frame
+            while not isCaught() do
+                shot('waiting for the keeper')
+                wait(40)
+                if frame - t > 1500 then quit(1, 'the keeper never came') end
+            end
+            wait(200)
+            shot('caught')
+            local lost = (had - persist('candle')) / 122880
+            say('caught after %d frames: back in room %d, %.1f s of candle gone', frame - 200 - t, persist('room'), lost)
+            if persist('room') ~= 1 or lost < 120 or lost > 150 then quit(1, 'not what being caught should do') end
+            quit(0, 'FINISHED by keeper')
+        end
         if not visited[persist('room')] then
             visited[persist('room')] = true
             shot('room ' .. persist('room') .. ' ' .. block().name)
@@ -173,18 +225,33 @@ local function play()
         return true
     end
 
-    while true do
+    local function turn()
         local r, items = persist('room'), persist('items')
         local room = level.rooms[r]
         local book = room.book and not has(items, room.book - 1)
         local key = room.key and not has(items, 6 + room.key)
-        if book or key then
+        local stub = r > 1 and not room.book and not room.key and (seed + r) % 2 == 0 and not has(persist('stubs'), r - 1)
+        if stub then
+            local spot = Spots[block().name].book
+            walk(0, 0, 0.6)
+            walk(spot[1], spot[2], 1.15)
+            shot('at a candle stub')
+            tap(CROSS)
+            wait(20)
+            shot('took a candle stub')
+            if not has(persist('stubs'), r - 1) then quit(1, 'could not take the stub in room ' .. r) end
+            say('room %d: took the candle stub', r)
+        elseif book or key then
             local spot = Spots[block().name][book and 'book' or 'key']
             walk(0, 0, 0.6)
             walk(spot[1], spot[2], 1.15)
             wait(10)
             shot(book and 'at a book' or 'at a key')
-            tap(CROSS)
+            local t = frame
+            press(CROSS, true)
+            while persist('items') == items and frame - t < 60 do coroutine.yield() end
+            press(CROSS, false)
+            say('the press took %d frames', frame - t)
             wait(20)
             shot(book and 'took a book' or 'took a key')
             if persist('items') == items then quit(1, 'could not pick up in room ' .. r) end
@@ -243,9 +310,20 @@ local function play()
                 shot('the ending')
                 tap(START)
                 wait(240)       -- and back to the title, ready for another floor
-                quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, %d frames in all', seed, loads, worst, frame))
+                quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, caught %d times, %d s of candle left, %d frames in all', seed, loads, worst, catches, persist('candle') / 122880, frame))
             end
             if not through(first[goal]) then quit(1, 'door ' .. first[goal] .. ' of room ' .. r .. ' did not open') end
+        end
+    end
+    while true do
+        local ok, err = pcall(turn)
+        if not ok then
+            if err ~= CAUGHT then error(err, 0) end
+            catches = catches + 1
+            say('caught by the keeper')
+            while isCaught() do coroutine.yield() end
+            wait(90)
+            shot('caught, back in the reading room')
         end
     end
 end

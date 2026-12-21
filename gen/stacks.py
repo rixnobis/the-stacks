@@ -43,13 +43,14 @@ def canvas(name, order, elements, visible=False):
 GOLD = (0.95, 0.76, 0.36)
 CANVASES = [
     canvas("hud", 0, [text("books", [12, 10, 120, 16], [0, 0], "Books 0/3"),
+                      text("candle", [264, 10, 50, 16], [0, 0], "", GOLD),
                       text("keys", [12, 27, 200, 16], [0, 0], "", GOLD)]),
     canvas("prompt", 1, [text("line", [12, -20, 100, 16], [0, 1], "X  Use", GOLD)]),
     canvas("message", 2, [box("back", [0, -46, 0, 22], [0, 1], [1, 1]),
                           text("line", [16, -42, 290, 16], [0, 1], "")]),
     canvas("ending", 3, [box("back", [0, 88, 0, 64], [0, 0], [1, 0]),
                          text("line", [16, 98, 290, 16], [0, 0], "Every book is home.", GOLD),
-                         text("more", [16, 114, 290, 16], [0, 0], "The floor may rest until the bell."),
+                         text("more", [16, 114, 290, 16], [0, 0], "The bell will ring all the same."),
                          text("again", [16, 130, 290, 16], [0, 0], "Press Start", (0.6, 0.6, 0.65))]),
 ]
 TITLE = [canvas("title", 0, [text("name", [16, 24, 290, 16], [0, 0], "T H E   S T A C K S", GOLD),
@@ -89,6 +90,18 @@ def archivist():
     face.box(-0.10, 1.50, 0.13, 0.10, 1.70, 0.16, uv=(1.0, 1.0))      # so it is plain which way it looks
     face.box(-0.36, 0.95, 0.18, -0.26, 1.10, 0.42, uv=(1.0, 1.0))     # the hand with the candle
     return m, face
+
+
+def keeper_body():
+    """Taller than the archivist, narrow, with a lantern held out in front."""
+    m = Mesh()
+    m.box(-0.24, 0.0, -0.18, 0.24, 1.55, 0.18, uv=(1.0, 1.0))
+    m.box(-0.36, 1.55, -0.20, 0.36, 1.78, 0.20, uv=(1.0, 1.0))
+    m.box(-0.13, 1.78, -0.14, 0.13, 2.12, 0.12, uv=(1.0, 1.0))
+    m.box(-0.20, 2.12, -0.20, 0.20, 2.20, 0.20, uv=(1.0, 1.0))
+    m.box(0.28, 0.95, 0.30, 0.46, 1.25, 0.48, uv=(1.0, 1.0))
+    m.box(0.33, 1.25, 0.15, 0.41, 1.32, 0.42, uv=(1.0, 1.0))
+    return m
 
 
 def lua_blocks(built):
@@ -137,6 +150,7 @@ def build(out):
     robe, face = archivist()
     write(os.path.join(out, "meshes", "archivist.mesh"), robe.json())
     write(os.path.join(out, "meshes", "face.mesh"), face.json())
+    write(os.path.join(out, "meshes", "keeper.mesh"), keeper_body().json())
     cast = [
         obj("Player", components=[{"type": "player", "playerHeight": PLAYER_HEIGHT, "playerRadius": 0.4,
                                    "moveSpeed": 2.2, "sprintSpeed": 4.0, "turnSpeed": 150.0}]),
@@ -145,6 +159,13 @@ def build(out):
         obj("Face", components=[mesh_c("meshes/face.mesh", "textures/paper.png", flat=128),
                                 {"type": "script", "lua": "scripts/archivist.lua"}]),
     ]
+    keeper = obj("Keeper", components=[
+        mesh_c("meshes/keeper.mesh", "textures/iron.png", flat=70),
+        {"type": "agent", "startEnabled": True, "moveSpeed": 1.5, "stopDistance": 0.4, "vision": True,
+         "visionRange": 5.0, "fov": 110.0, "visionRegionDepth": 0, "hearingRange": 0.0, "alertTimeout": 60,
+         "waypoints": []},
+        {"type": "script", "lua": "scripts/keeper.lua"}])
+    keeper["startActive"] = False
     # plain Lua libraries that publish themselves to _G, and the game's heartbeat
     shared = [script("Library", "library"), script("Floor", "floor"), script("Ticker", "ticker")]
 
@@ -161,7 +182,7 @@ def build(out):
                     {"type": "trigger", "size": [2 * r.hx, 3.0, b - a], "lua": f"scripts/{lua}.lua"}]))
         for path, mesh in r.meshes.items():
             write(os.path.join(out, path), mesh.json())
-        write(os.path.join(out, r.name + ".scene"), scene(r.objects + cameras + cast + shared, CANVASES))
+        write(os.path.join(out, r.name + ".scene"), scene(r.objects + cameras + cast + [keeper] + shared, CANVASES))
         scenes.append(r)
 
     # the title looks at the alcove from closer in; it shares the block's meshes

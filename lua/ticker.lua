@@ -1,4 +1,4 @@
 -- The game's heartbeat, in every scene.
 function onUpdate(self, dt)
-    Stacks.tick()
+    Stacks.tick(dt)
 end

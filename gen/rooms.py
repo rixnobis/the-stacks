@@ -13,6 +13,10 @@ SIDES = {1: "north", 2: "east", 3: "south", 4: "west"}
 CANDLE = (1.0, 0.70, 0.40)
 MOON = (0.45, 0.60, 1.0)
 
+ITEM = [{"type": "interactable", "radius": 1.7, "button": 14, "repeatable": True, "cooldownFrames": 30,
+         "showPrompt": True, "promptCanvas": "prompt", "lineOfSight": False},
+        {"type": "script", "lua": "scripts/item.lua"}]
+
 
 class Room:
     """A block being built: its objects, its meshes and the numbers the game needs."""
@@ -166,12 +170,14 @@ class Room:
             m.box(x - 0.16, 0.12, z - 0.16, x + 0.16, 0.85, z + 0.16, faces="+x-x+z-z", uv=(1.0, 1.0))
             m.box(x - 0.30, 0.85, z - 0.30, x + 0.30, 0.95, z + 0.30, uv=(1.0, 1.0))
             self.solid(name, m, "darkstone")
-        use = [{"type": "interactable", "radius": 1.7, "button": 14, "repeatable": True, "cooldownFrames": 30,
-                "showPrompt": True, "promptCanvas": "prompt", "lineOfSight": False},
-               {"type": "script", "lua": "scripts/item.lua"}]
-        self.add("Book", book_mesh(), "leather", pos=(book[0], 1.25, book[1]), extra=use, active=False, flat=150)
+        self.add("Book", book_mesh(), "leather", pos=(book[0], 1.25, book[1]), extra=ITEM, active=False, flat=150)
+        # on nights when a room has neither, there may be a candle stub on the book's stand
+        stub = Mesh()
+        stub.box(-0.13, -0.13, -0.13, 0.13, 0.13, 0.13, uv=(1.0, 1.0))
+        stub.box(-0.03, 0.13, -0.03, 0.03, 0.22, 0.03, uv=(1.0, 1.0))
+        self.add("Stub", stub, "wax", pos=(book[0], 1.1, book[1]), extra=ITEM, active=False, flat=140)
         for k, metal in ((1, "iron"), (2, "brass")):
-            self.add(f"Key {k}", key_mesh(), metal, pos=(key[0], 1.3, key[1]), extra=use, active=False, flat=150)
+            self.add(f"Key {k}", key_mesh(), metal, pos=(key[0], 1.3, key[1]), extra=ITEM, active=False, flat=150)
 
     def arrivals(self):
         """door side -> x, z, facing in half turns, camera. 0 is where a run starts."""

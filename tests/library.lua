@@ -105,6 +105,30 @@ local function shape(level)
     end
 end
 
+-- the keeper's night: he keeps to the doors, out of the reading room, and does not stand still
+-- on a floor where there is anywhere to go; nil or what he did
+local function keeper(lib, level, seed)
+    local r, from = lib.keeper(level), 0
+    local seen, rooms = { [r] = true }, 1
+    if r == 1 then return "starts in the reading room" end
+    for step = 1, 200 do
+        local d = lib.round(level, seed, step, r, from)
+        if not d then
+            for _, e in pairs(level.rooms[r].links) do
+                if level.edges[e].a ~= 1 and level.edges[e].b ~= 1 then return "stands still in room " .. r end
+            end
+            return nil, rooms
+        end
+        local edge = level.edges[level.rooms[r].links[d]]
+        if not edge then return "walks through a wall of room " .. r end
+        r = edge.a == r and edge.b or edge.a
+        from = lib.opposite(d)
+        if r == 1 then return "comes into the reading room" end
+        if not seen[r] then seen[r], rooms = true, rooms + 1 end
+    end
+    return nil, rooms
+end
+
 -- moves one key or book of a floor to another room, or takes a key away: often still
 -- fine, sometimes not. `n` picks which.
 local function spoil(level, n)
@@ -126,7 +150,7 @@ end
 
 -- the whole suite over one library; returns its findings
 local function suite(lib, count)
-    local found, stats = {}, { tries = 0, worst = 0, bad = 0, good = 0, loops = 0 }
+    local found, stats = {}, { tries = 0, worst = 0, bad = 0, good = 0, loops = 0, walked = 0 }
     local function finding(seed, text) found[#found + 1] = "seed " .. seed .. ": " .. text end
     for i = 1, count do
         local seed = (i * 7907) % 1000000
@@ -139,6 +163,8 @@ local function suite(lib, count)
             if #level.edges >= #level.rooms then stats.loops = stats.loops + 1 end
             local wrong = shape(level)
             if wrong then finding(seed, "the floor " .. wrong) end
+            local did, walked = keeper(lib, level, final)
+            if did then finding(seed, "the keeper " .. did) else stats.walked = stats.walked + walked end
             if not finishable(level) then finding(seed, "the floor cannot be finished") end
             local again = lib.generate(final, blocks, SPEC)
             for r, room in ipairs(level.rooms) do
@@ -162,6 +188,7 @@ local failed = false
 local found, stats = suite(Library, seeds)
 print(string.format("%d floors: %d findings; re-rolls %.3f a floor, at most %d; %d with a loop", seeds, #found,
     stats.tries / seeds, stats.worst, stats.loops))
+print(string.format("the keeper walks %.1f of the %d rooms in 200 moves", stats.walked / seeds, SPEC.rooms))
 print(string.format("%d spoiled floors: %d unfinishable, %d still fine, solver and play agree on all: %s",
     stats.bad + stats.good, stats.bad, stats.good, tostring(#found == 0)))
 for i = 1, math.min(#found, 10) do print("  " .. found[i]) end
@@ -213,6 +240,16 @@ red("a solver that ignores locks", function(lib)
         return n == level.books
     end
 end, "solver says true, play says false")
+
+red("a keeper who goes anywhere", function(lib)
+    lib.round = function(level, _, step, r)
+        local ways = {}
+        for d = 1, 4 do
+            if level.rooms[r].links[d] then ways[#ways + 1] = d end
+        end
+        return ways[step % #ways + 1]
+    end
+end, "comes into the reading room")
 
 print(failed and "FAILED" or "OK")
 os.exit(failed and 1 or 0)

@@ -242,5 +242,41 @@ function Library.build(seed, blocks, spec)
     return nil
 end
 
+-- The keeper walks the floor all night, a room at a time, and holds every key. He
+-- never comes into the reading room. Where he starts: the room furthest from it.
+function Library.keeper(level)
+    local far, queue, head = { [1] = true }, { 1 }, 1
+    while queue[head] do
+        local room = level.rooms[queue[head]]
+        for d = 1, 4 do
+            local edge = level.edges[room.links[d]]
+            if edge then
+                local to = edge.a == queue[head] and edge.b or edge.a
+                if not far[to] then
+                    far[to] = true
+                    queue[#queue + 1] = to
+                end
+            end
+        end
+        head = head + 1
+    end
+    return queue[#queue]
+end
+
+-- The door he takes out of room r, having come in by `from` (0: he began here): any
+-- but the one he came by, unless there is no other. nil when he can only stay.
+-- `step` counts his moves, so his whole night follows from the seed.
+function Library.round(level, seed, step, r, from)
+    local ways, back = {}, nil
+    for d = 1, 4 do
+        local edge = level.edges[level.rooms[r].links[d]]
+        if edge and edge.a ~= 1 and edge.b ~= 1 then
+            if d == from then back = d else ways[#ways + 1] = d end
+        end
+    end
+    if #ways == 0 then return back end
+    return ways[Library.random(seed + step * 31)(#ways)]
+end
+
 _G.Library = Library
 return Library

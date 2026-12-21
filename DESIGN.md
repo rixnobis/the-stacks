@@ -24,8 +24,11 @@ run is a new library**, and the game guarantees each one can be finished.
   dark room, a riddle lectern. Shelving all seven in the reading room ends the run.
 - A candle burns down in real time (about 25 minutes). Candle stubs found in rooms add time. When it
   goes out, the run ends at the last shelved book.
-- One "keeper" walks the corridors on a schedule and must be avoided: there is no combat, only a
-  moving obstacle and the tension of hearing it.
+- One "keeper" walks the floor all night, a room every 22 seconds, by a route that follows from the
+  seed, and must be avoided: there is no combat. Next door, his footsteps are heard and from which side.
+  In a room he walks between the doors; if he sees the archivist he follows, slower than they walk.
+  Being caught costs two minutes of candle and a walk back to the reading room, where he never comes. It
+  never costs a book or a key, so it cannot make a floor unfinishable.
 
 ## Generation: graph first, geometry second
 
@@ -164,5 +167,5 @@ Each of these is an upstream pull request, in the order the game needs them:
 3. Done. Two blocks built by the generator, walking between them in Redux. First screenshot.
 4. In progress. All block kinds built and streamed one scene per room; a whole floor plays start to
    finish in Redux and from the CD image, finding the keys, opening the locks, carrying the three
-   books back to the shelf. Still to add: the keeper, the candle timer, and the full seven books.
+   books back to the shelf, against the candle and with the keeper about. Still to add: seven books.
 5. Music and sound. Real hardware.
