@@ -1,0 +1,19 @@
+-- Something to pick up: it turns where it lies until it is taken.
+-- What it is comes from its name: "Book", "Key 1", "Key 2".
+local STEP = FixedPoint.new(1) / 64
+local turn = FixedPoint.new(0)
+
+function onUpdate(self, dt)
+    turn = turn + STEP
+    Entity.SetRotationY(self, turn)
+end
+
+function onInteract(self)
+    if self == Entity.Find("Book") then
+        Stacks.take(self, "book")
+    elseif self == Entity.Find("Key 1") then
+        Stacks.take(self, "key", 1)
+    else
+        Stacks.take(self, "key", 2)
+    end
+end

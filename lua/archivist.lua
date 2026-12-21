@@ -12,4 +12,5 @@ function onUpdate(self, dt)
     local turn = Player.GetRotation()
     Entity.SetPosition(self, Vec3.new(eyes.x, eyes.y + EYES, eyes.z))
     Entity.SetRotationY(self, turn.y)
+    Stacks.tick()
 end
