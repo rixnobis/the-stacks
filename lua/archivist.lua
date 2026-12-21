@@ -1,4 +1,4 @@
--- The archivist's body. psxsplash moves the player as a pair of eyes; this
+-- The archivist's body, and its face and candle hand. psxsplash moves the player as a pair of eyes; this
 -- stands the body under them every frame and turns it the way the player faces.
 -- The fixed cameras do the looking, so this never touches the camera.
 --
@@ -12,5 +12,4 @@ function onUpdate(self, dt)
     local turn = Player.GetRotation()
     Entity.SetPosition(self, Vec3.new(eyes.x, eyes.y + EYES, eyes.z))
     Entity.SetRotationY(self, turn.y)
-    Stacks.tick()
 end

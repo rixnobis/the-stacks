@@ -11,4 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - run: python3 gen/stacks.py build/project
       - run: lua5.4 tests/library.lua 20000

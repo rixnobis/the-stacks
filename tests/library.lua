@@ -1,4 +1,4 @@
--- lua tests/library.lua [seeds] [blocks.lua]
+-- lua tests/library.lua [seeds] [floor.lua]     (after gen/stacks.py build/project)
 --
 -- Every floor the game can roll must be finishable. For each seed the floor is built
 -- the way the console builds it, its shape is checked, and it is then PLAYED: a
@@ -8,7 +8,7 @@
 -- behind their own locks and a solver that ignores locks must both be caught.
 
 local seeds = tonumber(arg and arg[1]) or 5000
-dofile(arg and arg[2] or "gen/floor.lua")
+dofile(arg and arg[2] or "build/project/scripts/floor.lua")
 local Library = dofile("lua/library.lua")
 local blocks, SPEC = Blocks, FloorSpec
 

@@ -132,7 +132,7 @@ function onSceneCreationEnd()
     end
     local at = block.arrive[get("door")]
     Player.SetPosition(at.x, at.y, at.z)
-    Player.SetRotation({ x = 0, y = FixedPoint.new(at.yaw) / 2, z = 0 })
+    Player.SetRotation({ x = 0, y = FixedPoint.new(at.quarter) / 2, z = 0 })
     Background.Show(at.cam)
     hud()
     show("hud", true)
@@ -207,7 +207,7 @@ function Stacks.camera(name)
     if not leaving and Background.Current() ~= name then Background.Show(name) end
 end
 
--- once a frame, from the archivist's script
+-- once a frame, from the Ticker object
 function Stacks.tick()
     frame = frame + 1
     if leaving then
@@ -221,7 +221,7 @@ function Stacks.tick()
         show("message", false)
         sayUntil = 0
     end
-    if not room and (Input.IsPressed(Input.START) or Input.IsPressed(Input.CROSS)) then
+    if not room and (Input.IsPressed(1, Input.START) or Input.IsPressed(1, Input.CROSS)) then
         if Scene.GetIndex() == 0 then begin() else leave(0) end
     end
 end
