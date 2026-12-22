@@ -20,6 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import rooms  # noqa: E402
+import music  # noqa: E402
 import sounds  # noqa: E402
 from craft import GTE_SCALING, PLAYER_HEIGHT, TEXTURES, Mesh, mesh_c, obj, png, raw  # noqa: E402
 
@@ -205,7 +206,10 @@ def build(out):
 
     listing = [("title", ["title cam 1"])] + [(r.name, [c[0] for c in r.cameras]) for r in built]
     write(os.path.join(out, "scenes.txt"), "".join("\t".join([n + ".scene"] + cams) + "\n" for n, cams in listing))
-    write(os.path.join(out, "disc.json"), {"volume": "THESTACKS", "licence": "psxsplash", "tracks": []})
+    write(os.path.join(out, "disc.json"), {"volume": "THESTACKS", "licence": "psxsplash", "tracks": [],
+                                           "songs": ["music/night.xm"]})
+    os.makedirs(os.path.join(out, "music"), exist_ok=True)
+    music.write(os.path.join(out, "music", "night.xm"))
 
 
 if __name__ == "__main__":
