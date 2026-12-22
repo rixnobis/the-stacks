@@ -35,16 +35,15 @@ def wavetable(cycles, *partials):
 
 
 def pluck(n, period=32, seed=3, damp=0.496):
-    """Karplus-Strong: a string."""
+    """Karplus-Strong: a string. Each pass averages a sample with both its neighbours; averaging it with
+    only one would shorten the string by half a sample, 27 cents sharp at this length."""
     rnd = random.Random(seed)
     string = [rnd.uniform(-1, 1) for _ in range(period)]
     string = [(string[i] + string[i - 1] + string[i - 2]) / 3 for i in range(period)]
-    out = []
-    for i in range(n):
-        v = string[i % period]
-        string[i % period] = damp * (v + string[(i + 1) % period])
-        out.append(v * min(1.0, (n - i) / 400))
-    return loud(out)
+    out = [string[-1]] + string
+    while len(out) <= n:
+        out.append(damp * (out[-period] + 0.5 * (out[-period - 1] + out[1 - period])))
+    return loud([v * min(1.0, (n - i) / 400) for i, v in enumerate(out[1:n + 1])])
 
 
 def celesta(n):
@@ -139,9 +138,9 @@ def half(first_bar, harp, tune, bell):
 
 def write(path):
     instruments = [
-        instrument("drone", wavetable(16, (16, 1.0), (32, 0.35), (33, 0.2), (48, 0.12)), True, 64,
+        instrument("drone", wavetable(16, (16, 1.0), (32, 0.35), (33, 0.05), (48, 0.12)), True, 64,
                    [(0, 0), (30, 64), (110, 40), (300, 34)], 3, 900),
-        instrument("pad", wavetable(64, (64, 1.0), (65, 0.7), (128, 0.4), (129, 0.35), (192, 0.18), (257, 0.1)), True, 64,
+        instrument("pad", wavetable(64, (64, 1.0), (65, 0.17), (128, 0.4), (129, 0.09), (192, 0.18), (257, 0.03)), True, 64,
                    [(0, 0), (48, 58), (96, 64)], 2, 700, (0, 60, 3, 6)),
         instrument("harp", pluck(5200)),
         instrument("celesta", celesta(5200)),
