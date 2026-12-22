@@ -14,14 +14,15 @@
 --   stubs   candle stubs picked up, bit r-1 for the stub in room r
 
 local COMPASS = { "north", "east", "south", "west" }
-local KEYS = { "iron", "brass" }
+local PAN = { 64, 112, 64, 16 }    -- where a sound through that door sits, 0 left to 127 right
+local KEYS = { "iron", "brass", "silver" }
 local FADE = 6             -- frames, each way, through a door
 local SAY = 100            -- frames a message stays
 local SECOND = 30 * 4096   -- onUpdate's dt counts 4096 for a thirtieth of a second
-local CANDLE = 25 * 60 * SECOND
-local STUB = 3 * 60 * SECOND
+local CANDLE = 12 * 60 * SECOND
+local STUB = 60 * SECOND
 local ROUND = 22 * SECOND      -- the keeper gives each room this long
-local SNUFF = 2 * 60 * SECOND  -- what being caught costs
+local SNUFF = 60 * SECOND  -- what being caught costs
 
 local level, room, block
 local leaving, frame, sayUntil = nil, 0, 0
@@ -66,13 +67,19 @@ local function say(value)
     sayUntil = frame + SAY
 end
 
+local function sound(name, volume, pan)
+    local clip = Audio.Find(name)
+    if clip then Audio.Play(clip, volume or 100, pan or 64) end
+end
+
 local function hud()
     local items = get("items")
     text("hud", "books", "Books " .. count(items, level.books) .. "/" .. level.books)
-    local held = ""
+    local held = ""      -- "Keys: iron  brass"
     for k = 1, level.keys do
-        if has(items, BITS[7 + k]) then held = held .. KEYS[k] .. " key  " end
+        if has(items, BITS[7 + k]) then held = held .. KEYS[k] .. "  " end
     end
+    if held ~= "" then held = "Keys  " .. held end
     text("hud", "keys", held)
 end
 
@@ -191,7 +198,7 @@ function onSceneCreationEnd()
     Screen.FadeIn(FADE)
     if get("caught") == 1 then
         Persist.Set("caught", 0)
-        say("He pinched your candle. Two minutes.")
+        say("He pinched your candle: a minute.")
     end
     if kroom == get("room") then keeperIn() end
 end
@@ -211,6 +218,7 @@ function keeperIn()
     Entity.SetActive(body, true)
     kturn = false
     kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor)
+    sound("keeper", 120)
     say("The keeper is here.")
 end
 
@@ -235,15 +243,19 @@ local function keeperMoves()
     end
     for side = 1, 4 do      -- next door: his steps are heard
         local e = level.edges[room.links[side]]
-        if e and (e.a == kroom or e.b == kroom) then say("Footsteps, to the " .. COMPASS[side] .. ".") end
+        if e and (e.a == kroom or e.b == kroom) then
+            sound("keeper", 90, PAN[side])
+            say("Footsteps, to the " .. COMPASS[side] .. ".")
+        end
     end
 end
 
-local Stacks = {}
+local Stacks = { sound = sound }
 
 -- He sees the archivist, or has reached them. Called by the keeper's own script.
 function Stacks.caught()
     if leaving or not room then return end
+    sound("snuff")
     candle = candle - SNUFF
     if candle < SECOND then candle = SECOND end
     keeperMoves()
@@ -270,19 +282,23 @@ function Stacks.door(d)
     if leaving or not room then return end
     local e = room.links[d]
     if not e then
+        sound("step", 80)
         say("The " .. COMPASS[d] .. " door is walled up tonight.")
         return
     end
     local edge = level.edges[e]
     if edge.lock > 0 and not has(get("turned"), BITS[edge.lock]) then
         if not has(get("items"), BITS[7 + edge.lock]) then
+            sound("locked")
             say("Locked. It wants the " .. KEYS[edge.lock] .. " key.")
             return
         end
         mark("turned", BITS[edge.lock])
+        sound("key", 80)
     end
     local to = edge.a
     if to == get("room") then to = edge.b end
+    sound("door")
     Persist.Set("room", to)
     Persist.Set("door", Library.opposite(d))
     leave(Blocks[level.rooms[to].block].scene)
@@ -293,15 +309,18 @@ function Stacks.take(self, kind, k)
     Entity.SetActive(self, false)
     if kind == "book" then
         mark("items", BITS[room.book])
+        sound("book")
         say("A chained book. " .. count(get("items"), level.books) .. " of " .. level.books .. ".")
     elseif kind == "stub" then
         mark("stubs", BITS[get("room")])
         candle = candle + STUB
+        sound("book", 60)
         clock()
-        say("A candle stub: three more minutes.")
+        say("A candle stub: one more minute.")
         return
     else
         mark("items", BITS[7 + k])
+        sound("key")
         say("The " .. KEYS[k] .. " key.")
     end
     hud()
@@ -310,7 +329,7 @@ end
 -- the run is over; `line` is the first line of the ending card
 local function endrun(line)
     freeze()
-    for _, name in ipairs({ "Shelf", "Book", "Key 1", "Key 2", "Stub" }) do
+    for _, name in ipairs({ "Shelf", "Book", "Key 1", "Key 2", "Key 3", "Stub" }) do
         local thing = Entity.Find(name)
         if thing then Interact.SetEnabled(thing, false) end
     end
@@ -335,6 +354,7 @@ function Stacks.shelve()
     for b = 1, n do Entity.SetActive(Entity.Find("Shelved " .. b), true) end
     if n == level.books then
         endrun("Every book is home.")
+        sound("bell", 110)
         print("stacks: finished")
     elseif fresh > 0 then
         say((level.books - n) .. " more to find.")
@@ -369,6 +389,7 @@ function Stacks.tick(dt)
         clock()
         if candle == 0 then
             endrun("The candle is out: " .. count(get("shelved"), level.books) .. " of " .. level.books .. " shelved.")
+            sound("snuff", 110)
             print("stacks: candle out")
         end
     end

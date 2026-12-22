@@ -1,5 +1,5 @@
 -- Something to pick up: it turns where it lies until it is taken.
--- What it is comes from its name: "Book", "Key 1", "Key 2", "Stub".
+-- What it is comes from its name: "Book", "Key 1" to "Key 3", "Stub".
 local turn = FixedPoint.new(0)
 
 function onUpdate(self, dt)
@@ -12,9 +12,9 @@ function onInteract(self)
         Stacks.take(self, "book")
     elseif self == Entity.Find("Stub") then
         Stacks.take(self, "stub")
-    elseif self == Entity.Find("Key 1") then
-        Stacks.take(self, "key", 1)
     else
-        Stacks.take(self, "key", 2)
+        for k = 1, 3 do
+            if self == Entity.Find("Key " .. k) then Stacks.take(self, "key", k) end
+        end
     end
 end

@@ -97,7 +97,7 @@ class Room:
         bricks = Mesh()
         bricks.box(*across(0.10, 0.30, 0.0, DOOR_H, w), uv=(1.0, 1.0))
         self.add(f"Bricks {d}", bricks, "brick", active=False)
-        for k in (1, 2):
+        for k in (1, 2, 3):
             leaf = Mesh()
             b = across(0.10, 0.22, 0.0, DOOR_H, w)
             leaf.box(*b, uv=(DOOR_W, DOOR_H))
@@ -176,7 +176,7 @@ class Room:
         stub.box(-0.13, -0.13, -0.13, 0.13, 0.13, 0.13, uv=(1.0, 1.0))
         stub.box(-0.03, 0.13, -0.03, 0.03, 0.22, 0.03, uv=(1.0, 1.0))
         self.add("Stub", stub, "wax", pos=(book[0], 1.1, book[1]), extra=ITEM, active=False, flat=140)
-        for k, metal in ((1, "iron"), (2, "brass")):
+        for k, metal in ((1, "iron"), (2, "brass"), (3, "silver")):
             self.add(f"Key {k}", key_mesh(), metal, pos=(key[0], 1.3, key[1]), extra=ITEM, active=False, flat=150)
 
     def arrivals(self):
@@ -227,8 +227,8 @@ def reading():
          "showPrompt": True, "promptCanvas": "prompt", "lineOfSight": False},
         {"type": "script", "lua": "scripts/shelf.lua"}])
     r.places["shelf"] = (-3.05, 2.78)
-    for b in (1, 2, 3):
-        r.add(f"Shelved {b}", book_mesh(), "leather", pos=(-4.0 + 0.5 * b, 2.68, 3.6), active=False, flat=150)
+    for b in range(1, 8):
+        r.add(f"Shelved {b}", book_mesh(), "leather", pos=(-4.7 + 0.42 * b, 2.68, 3.6), active=False, flat=150)
     r.camera((-1.2, 6.0, -8.4), 7.0, 36.0)
     return r
 

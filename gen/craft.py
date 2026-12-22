@@ -153,17 +153,19 @@ def tex_flat(r, g, b, spread=10):
     return lambda x, y: tuple(c + spread * (noise(x, y, 38) - 0.5) for c in (r, g, b))
 
 
-IRON, BRASS = (112, 118, 130), (206, 158, 58)
+IRON, BRASS, SILVER = (84, 92, 112), (206, 158, 58), (214, 222, 232)
 
 TEXTURES = {
     "darkstone": tex_darkstone,
     "brick": tex_brick,
     "door1": tex_door(IRON),
     "door2": tex_door(BRASS),
+    "door3": tex_door(SILVER),
     "carpet": tex_carpet,
     "window": tex_window,
     "iron": tex_flat(*IRON),
     "brass": tex_flat(*BRASS),
+    "silver": tex_flat(*SILVER),
     "leather": tex_flat(150, 34, 30),
     "paper": tex_flat(224, 208, 168),
     "flame": tex_flat(255, 214, 130),

@@ -215,7 +215,7 @@ local function play()
             shot('caught')
             local lost = (had - persist('candle')) / 122880
             say('caught after %d frames: back in room %d, %.1f s of candle gone', frame - 200 - t, persist('room'), lost)
-            if persist('room') ~= 1 or lost < 120 or lost > 150 then quit(1, 'not what being caught should do') end
+            if persist('room') ~= 1 or lost < 60 or lost > 90 then quit(1, 'not what being caught should do') end
             quit(0, 'FINISHED by keeper')
         end
         if not visited[persist('room')] then

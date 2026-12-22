@@ -19,15 +19,17 @@ run is a new library**, and the game guarantees each one can be finished.
 ## The run
 
 - A run is one night. The seed comes from how long the title screen waited for Start.
-- The library is 12-20 rooms on two or three floors, joined by doors, stairs and a few secret passages.
+- Tonight's library is 13 rooms on one floor, joined by doors, three of them locked. More floors, stairs
+  and secret passages come later.
 - Seven chained books are hidden in it. Each sits behind some lock: a locked door, a stuck shelf, a
   dark room, a riddle lectern. Shelving all seven in the reading room ends the run.
-- A candle burns down in real time (about 25 minutes). Candle stubs found in rooms add time. When it
+- A candle burns down in real time, twelve minutes of it. A stub, found in some of the rooms that hold
+  nothing else, adds a minute. When it
   goes out, the run ends at the last shelved book.
 - One "keeper" walks the floor all night, a room every 22 seconds, by a route that follows from the
   seed, and must be avoided: there is no combat. Next door, his footsteps are heard and from which side.
   In a room he walks between the doors; if he sees the archivist he follows, slower than they walk.
-  Being caught costs two minutes of candle and a walk back to the reading room, where he never comes. It
+  Being caught costs a minute of candle and a walk back to the reading room, where he never comes. It
   never costs a book or a key, so it cannot make a floor unfinishable.
 
 ## Generation: graph first, geometry second
