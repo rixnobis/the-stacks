@@ -153,6 +153,7 @@ local function begin()
 end
 
 function onSceneCreationEnd()
+    if Music then Music.Play("NIGHT") end
     if Scene.GetIndex() == 0 then
         freeze()
         show("title", true)
