@@ -264,17 +264,29 @@ function Library.keeper(level)
 end
 
 -- The door he takes out of room r, having come in by `from` (0: he began here): any
--- but the one he came by, unless there is no other. nil when he can only stay.
+-- but the one he came by, unless there is no other. nil when he can only stay. He leaves
+-- rooms with a single door alone while there is anywhere else to go: whoever is in one
+-- when he walks in has no way out but through him.
 -- `step` counts his moves, so his whole night follows from the seed.
 function Library.round(level, seed, step, r, from)
-    local ways, back = {}, nil
+    local ways, ends, back = {}, {}, nil
     for d = 1, 4 do
         local edge = level.edges[level.rooms[r].links[d]]
         if edge and edge.a ~= 1 and edge.b ~= 1 then
-            if d == from then back = d else ways[#ways + 1] = d end
+            local links, doors = level.rooms[edge.a == r and edge.b or edge.a].links, 0
+            for side = 1, 4 do
+                if links[side] then doors = doors + 1 end
+            end
+            if doors == 1 then ends[#ends + 1] = d
+            elseif d == from then back = d
+            else ways[#ways + 1] = d end
         end
     end
-    if #ways == 0 then return back end
+    if #ways == 0 then
+        if back then return back end
+        ways = ends
+    end
+    if #ways == 0 then return nil end
     return ways[Library.random(seed + step * 31)(#ways)]
 end
 

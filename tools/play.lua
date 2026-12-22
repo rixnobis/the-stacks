@@ -9,13 +9,15 @@
 -- Environment: PLAY_LUA (project scripts directory), PLAY_OUT, START_FRAME (when to press
 -- Start on the title: another frame is another floor), PLAY_LIMIT (frames), PLAY_BURN
 -- (seconds: sets the candle this short at the first door, and PLAY_MEET=1
--- (puts the keeper in the second room), the only things it ever writes.
+-- (puts the keeper in the second room), the only things it ever writes. PLAY_DODGE=1 keeps out
+-- of the keeper's way on what the game tells a player: he is in the room, or his steps were heard
+-- next door. Without it the archivist walks on as if he was not there.
 
 local ffi = require('ffi')
 local bit = require('bit')
 local scripts, outdir = os.getenv('PLAY_LUA'), os.getenv('PLAY_OUT')
 local burn = tonumber(os.getenv('PLAY_BURN') or '')
-local meet = os.getenv('PLAY_MEET')
+local meet, dodge = os.getenv('PLAY_MEET'), os.getenv('PLAY_DODGE')
 local startFrame, limit = tonumber(os.getenv('START_FRAME') or 600), tonumber(os.getenv('PLAY_LIMIT') or 60000)
 dofile(scripts .. '/library.lua')
 dofile(scripts .. '/floor.lua')
@@ -46,6 +48,8 @@ local function shot(name)
 end
 
 local isCaught = function() return false end
+local SEEN = {}                 -- thrown when the keeper is in the room and the archivist means to leave it
+local keeperHere = function() return false end
 local CAUGHT = {}               -- thrown when the keeper has the archivist: whatever was going on is off
 local function quit(code, why)
     if code ~= 0 and isCaught() then error(CAUGHT) end
@@ -116,6 +120,10 @@ local function walk(x, z, near, stop)
             for _, b in ipairs({ UP, LEFT, RIGHT, SQUARE }) do press(b, false) end
             error(CAUGHT)
         end
+        if keeperHere() then
+            for _, b in ipairs({ UP, LEFT, RIGHT, SQUARE }) do press(b, false) end
+            error(SEEN)
+        end
         if stop and stop() then break end
         local px, pz = here()
         local dx, dz = x - px, z - pz
@@ -168,11 +176,41 @@ local function play()
     shot('first room')
     calibrate(Blocks[1].arrive[0].y)
 
-    local visited, bumped, loads, worst, catches = { [1] = true }, false, 0, 0, 0
-    local function through(d)
+    local visited, bumped, loads, worst, catches, dodges = { [1] = true }, false, 0, 0, 0, 0
+
+    -- The keeper's round, followed from what Persist held at the last door: he moves on the clock, so
+    -- this says when "The keeper is here" or "Footsteps, to the east" is on the screen.
+    local ROUND = 22 * 122880
+    local k, heard, fleeing = nil, nil, false
+    local function follow()
+        k = { here = persist('room'), room = persist('kroom'), door = persist('kdoor'), step = persist('kstep'), left = persist('kleft'), at = frame }
+        heard = nil
+    end
+    local function other(r, d)
+        local e = level.edges[level.rooms[r].links[d] or 0]
+        return e and (e.a == r and e.b or e.a)
+    end
+    local function round()
+        while k and frame - k.at > k.left / 2048 do
+            k.at, k.left, k.step = k.at + k.left / 2048, ROUND, k.step + 1
+            local d = Library.round(level, seed, k.step, k.room, k.door)
+            if not d then return end
+            k.room, k.door = other(k.room, d), Library.opposite(d)
+            heard = nil
+            for side = 1, 4 do
+                if other(k.here, side) == k.room then heard = k.room end
+            end
+        end
+    end
+    keeperHere = function()
+        if not dodge or not k or fleeing then return false end
+        round()
+        return k.here == persist('room') and k.room == k.here
+    end
+    local function through(d, straight)
         local from = persist('room')
         local a = block().arrive[d]
-        if math.abs(a.x) + math.abs(a.z) > 0 and not walk(0, 0, 0.5) then quit(1, 'stuck on the way to the middle of room ' .. from) end
+        if not straight and math.abs(a.x) + math.abs(a.z) > 0 and not walk(0, 0, 0.5) then quit(1, 'stuck on the way to the middle of room ' .. from) end
         local gx, gz = DOORS[d][1] * 20, DOORS[d][2] * 20
         walk(a.x / M, a.z / M, 0.4)
         walk(gx, gz, 0.1, function() return persist('room') ~= from end)
@@ -193,6 +231,7 @@ local function play()
             coroutine.yield()
             if frame - t0 > 1200 then quit(1, 'room ' .. persist('room') .. ' never came up') end
         end
+        follow()
         loads, worst = loads + 1, math.max(worst, frame - t0)
         say('room %d -> room %d (%s) in %d frames', from, persist('room'), block().name, frame - t0)
         wait(40)
@@ -225,7 +264,42 @@ local function play()
         return true
     end
 
+    -- out by the nearest open door that is not the one he came in by, then wait for his next move
+    local function flee()
+        fleeing = true
+        local r, x, z = persist('room'), here()
+        local best, way = 1e9, persist('door')
+        for d = 1, 4 do
+            local e = level.edges[level.rooms[r].links[d] or 0]
+            if e and d ~= k.door and (e.lock == 0 or has(persist('items'), 6 + e.lock)) then
+                local a = block().arrive[d]
+                local far = (a.x / M - x) ^ 2 + (a.z / M - z) ^ 2
+                if far < best then best, way = far, d end
+            end
+        end
+        dodges = dodges + 1
+        say('room %d: the keeper is here, out by door %s', r, ('NESW'):sub(way, way))
+        shot('the keeper is here')
+        if not through(way, true) then quit(1, 'could not leave room ' .. r) end
+        fleeing = false
+        if k.room == r then heard = r end
+    end
+    -- stands still while he is known to be in room r
+    local function hold(r)
+        if not dodge or heard ~= r then return end
+        local t = frame
+        while heard == r do
+            if isCaught() then error(CAUGHT) end
+            if keeperHere() then error(SEEN) end
+            if frame - t > 3000 then quit(1, 'he never leaves room ' .. r) end
+            coroutine.yield()
+        end
+        wait(30)
+        say('room %d: waited %d frames for him to leave room %d', persist('room'), frame - t, r)
+    end
+
     local function turn()
+        if keeperHere() then error(SEEN) end
         local r, items = persist('room'), persist('items')
         local room = level.rooms[r]
         local book = room.book and not has(items, room.book - 1)
@@ -310,19 +384,23 @@ local function play()
                 shot('the ending')
                 tap(START)
                 wait(240)       -- and back to the title, ready for another floor
-                quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, caught %d times, %d s of candle left, %d frames in all', seed, loads, worst, catches, persist('candle') / 122880, frame))
+                quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, caught %d times, dodged %d, %d s of candle left, %d frames in all', seed, loads, worst, catches, dodges, persist('candle') / 122880, frame))
             end
+            hold(other(r, first[goal]))
             if not through(first[goal]) then quit(1, 'door ' .. first[goal] .. ' of room ' .. r .. ' did not open') end
         end
     end
     while true do
         local ok, err = pcall(turn)
+        if not ok and err == SEEN then ok, err = pcall(flee) end
         if not ok then
+            fleeing = false
             if err ~= CAUGHT then error(err, 0) end
             catches = catches + 1
             say('caught by the keeper')
             while isCaught() do coroutine.yield() end
             wait(90)
+            follow()
             shot('caught, back in the reading room')
         end
     end

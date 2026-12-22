@@ -105,8 +105,21 @@ local function shape(level)
     end
 end
 
--- the keeper's night: he keeps to the doors, out of the reading room, and does not stand still
--- on a floor where there is anywhere to go; nil or what he did
+-- how many doors room r has, and whether one leads to a room (not the reading room) with a second door
+local function doors(level, r)
+    local n, on = 0, false
+    for _, e in pairs(level.rooms[r].links) do
+        local to = level.edges[e].a == r and level.edges[e].b or level.edges[e].a
+        local m = 0
+        for _ in pairs(level.rooms[to].links) do m = m + 1 end
+        n, on = n + 1, on or (to ~= 1 and m > 1)
+    end
+    return n, on
+end
+
+-- the keeper's night: he keeps to the doors, out of the reading room, does not stand still on a
+-- floor where there is anywhere to go, and does not walk into a room with one door unless the room
+-- he is in leads nowhere else; nil or what he did
 local function keeper(lib, level, seed)
     local r, from = lib.keeper(level), 0
     local seen, rooms = { [r] = true }, 1
@@ -121,7 +134,9 @@ local function keeper(lib, level, seed)
         end
         local edge = level.edges[level.rooms[r].links[d]]
         if not edge then return "walks through a wall of room " .. r end
+        local _, on = doors(level, r)
         r = edge.a == r and edge.b or edge.a
+        if on and r ~= 1 and doors(level, r) == 1 then return "walks into room " .. r .. ", which has one door" end
         from = lib.opposite(d)
         if r == 1 then return "comes into the reading room" end
         if not seen[r] then seen[r], rooms = true, rooms + 1 end
@@ -250,6 +265,20 @@ red("a keeper who goes anywhere", function(lib)
         return ways[step % #ways + 1]
     end
 end, "comes into the reading room")
+
+red("a keeper who minds no dead end", function(lib)
+    lib.round = function(level, seed, step, r, from)
+        local ways, back = {}, nil
+        for d = 1, 4 do
+            local edge = level.edges[level.rooms[r].links[d]]
+            if edge and edge.a ~= 1 and edge.b ~= 1 then
+                if d == from then back = d else ways[#ways + 1] = d end
+            end
+        end
+        if #ways == 0 then return back end
+        return ways[Library.random(seed + step * 31)(#ways)]
+    end
+end, "which has one door")
 
 print(failed and "FAILED" or "OK")
 os.exit(failed and 1 or 0)
