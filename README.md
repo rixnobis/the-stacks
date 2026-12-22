@@ -23,6 +23,9 @@ disc image. `ONLY="chapel reading" ./build.sh` bakes just those rooms, to look a
 `REDUX=<pcsx-redux> BIOS=<openbios.bin> ENGINE=<psxsplash.ps-exe> tools/play.sh out shots/` boots the
 game in a headless PCSX-Redux and plays a whole floor on the pad, start to finish.
 
+`tools/tour.sh out tour/ [seed]` makes a copy that plays itself with no pad, for a real console: it goes
+through the whole floor and prints each room's frame time and the position of the music.
+
 ## The floor
 
 `lua/library.lua` is the graph generator and lock solver, plain Lua that runs on the console and under
