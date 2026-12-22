@@ -5,12 +5,17 @@ The library rearranges itself every run, and every piece of the game is produced
 generator writes a splashedit-ng project (scenes, meshes, textures, Lua), and splashedit-ng's own
 exporter builds the disc. There is no C or C++ in the game.
 
-Status: a whole floor plays start to finish in PCSX-Redux and from the CD image. The floor plan is
+Status: a whole floor plays start to finish in PCSX-Redux and from the CD image, and on a real
+SCPH-5501 with the files served over the serial port. The floor plan is
 generated at runtime from a seed, guaranteed solvable; each room is its own scene, streamed as you
 walk through a door; you find the keys, open the locks, and carry the chained books back to the shelf.
 See [DESIGN.md](DESIGN.md).
 
 ![A floor of The Stacks, from the title to the last book shelved](shots/the-stacks-floor.png)
+
+The same floor on the SCPH-5501, played by `tools/tour.sh`'s build:
+
+![The Stacks on a PlayStation, from the title to the last book shelved](shots/the-stacks-ps1.png)
 
 ## Building
 
