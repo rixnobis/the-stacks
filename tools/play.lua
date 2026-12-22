@@ -169,8 +169,8 @@ local function play()
     local function spawn() return Blocks[level.rooms[persist('room')].block].arrive[persist('door')] end
     local function block() return Blocks[level.rooms[persist('room')].block] end
     local function arrived()
-        local a = spawn()
-        return math.abs(ram[at] - a.x) < 2 and math.abs(ram[at + 2] - a.z) < 2
+        local a = spawn()       -- none between the game's writes of the room and of the door
+        return a and math.abs(ram[at] - a.x) < 2 and math.abs(ram[at + 2] - a.z) < 2
     end
     wait(150)
     shot('first room')
@@ -264,15 +264,28 @@ local function play()
         return true
     end
 
-    -- back out by the door just come in by; or, when it was he who walked in, by the nearest open door
-    -- that is not his. Then wait for his next move.
+    -- which door he stands at as he appears: the game's own choice, which a player sees on the screen
+    local function stands()
+        local goal = Library.round(level, seed, k.step + 1, k.room, k.door) or 0
+        local best, side = -1, 0
+        for _, d in ipairs({ k.door, goal, 1, 2, 3, 4 }) do
+            local a = block().arrive[d]
+            if a and best <= 10000 then
+                local far = (ram[at] - a.x) ^ 2 + (ram[at + 2] - a.z) ^ 2
+                if far > best then best, side = far, d end
+            end
+        end
+        return side
+    end
+    -- out by the nearest open door that is not his, then wait for his next move
     local function flee()
         fleeing = true
         local r, x, z = persist('room'), here()
         local best, way = 1e9, persist('door')
-        for d = 1, k.moved and 4 or 0 do
+        local his = stands()
+        for d = 1, 4 do
             local e = level.edges[level.rooms[r].links[d] or 0]
-            if e and d ~= k.door and (e.lock == 0 or has(persist('items'), 6 + e.lock)) then
+            if e and d ~= his and (e.lock == 0 or has(persist('items'), 6 + e.lock)) then
                 local a = block().arrive[d]
                 local far = (a.x / M - x) ^ 2 + (a.z / M - z) ^ 2
                 if far < best then best, way = far, d end

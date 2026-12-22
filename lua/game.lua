@@ -212,18 +212,18 @@ local function spot(d)
 end
 
 -- The keeper is in this room: he stands at the door he came by and starts across. With the
--- archivist close to that door, he has already reached the one he will leave by, or the middle.
+-- archivist close to that door, he has already reached the one he will leave by, or failing
+-- that the far side of the room.
 function keeperIn()
     local body = Entity.Find("Keeper")
     kturn = false
     kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor)
-    local me, d = Player.GetPosition(), 0
-    for _, side in ipairs({ kdoor, kgoal or 0 }) do
+    local me, d, most = Player.GetPosition(), 0, -1
+    for _, side in ipairs({ kdoor, kgoal or 0, 1, 2, 3, 4 }) do
         local at = block.arrive[side]
-        local dx, dz = me.x._raw - at.x, me.z._raw - at.z
-        if dx * dx + dz * dz > CLOSE then
-            d = side
-            break
+        if at and most <= CLOSE then
+            local dx, dz = me.x._raw - at.x, me.z._raw - at.z
+            if dx * dx + dz * dz > most then d, most = side, dx * dx + dz * dz end
         end
     end
     Entity.SetPosition(body, spot(d))
