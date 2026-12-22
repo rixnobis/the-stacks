@@ -263,28 +263,37 @@ function Library.keeper(level)
     return queue[#queue]
 end
 
+-- whether the archivist, carrying `items` (Persist's number), can open the lock of an edge
+local function opens(edge, items)
+    if edge.lock == 0 then return true end
+    local bit = 64
+    for _ = 1, edge.lock do bit = 2 * bit end
+    return items % (2 * bit) >= bit
+end
+
 -- The door he takes out of room r, having come in by `from` (0: he began here): any
--- but the one he came by, unless there is no other. nil when he can only stay. He leaves
--- rooms with a single door alone while there is anywhere else to go: whoever is in one
--- when he walks in has no way out but through him.
--- `step` counts his moves, so his whole night follows from the seed.
-function Library.round(level, seed, step, r, from)
-    local ways, ends, back = {}, {}, nil
+-- but the one he came by, unless there is no other. nil when he can only stay. While there
+-- is anywhere else to go he leaves alone the rooms where his own door would be the only one
+-- the archivist can open: whoever is in there has no way out but through him.
+-- `step` counts his moves, so his night follows from the seed and the keys carried.
+function Library.round(level, seed, step, r, from, items)
+    local ways, traps, back = {}, {}, nil
     for d = 1, 4 do
         local edge = level.edges[level.rooms[r].links[d]]
         if edge and edge.a ~= 1 and edge.b ~= 1 then
-            local links, doors = level.rooms[edge.a == r and edge.b or edge.a].links, 0
+            local links, out = level.rooms[edge.a == r and edge.b or edge.a].links, false
             for side = 1, 4 do
-                if links[side] then doors = doors + 1 end
+                local other = level.edges[links[side]]
+                if other and other ~= edge and opens(other, items) then out = true end
             end
-            if doors == 1 then ends[#ends + 1] = d
+            if not out then traps[#traps + 1] = d
             elseif d == from then back = d
             else ways[#ways + 1] = d end
         end
     end
     if #ways == 0 then
         if back then return back end
-        ways = ends
+        ways = traps
     end
     if #ways == 0 then return nil end
     return ways[Library.random(seed + step * 31)(#ways)]

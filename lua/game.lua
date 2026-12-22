@@ -217,7 +217,7 @@ end
 function keeperIn()
     local body = Entity.Find("Keeper")
     kturn = false
-    kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor)
+    kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor, get("items"))
     local me, d, most = Player.GetPosition(), 0, -1
     for _, side in ipairs({ kdoor, kgoal or 0, 1, 2, 3, 4 }) do
         local at = block.arrive[side]
@@ -242,7 +242,7 @@ local function keeperMoves()
     local here = get("room")
     if kroom == here then keeperOut() end
     kstep, kleft = kstep + 1, ROUND
-    local d = Library.round(level, get("seed"), kstep, kroom, kdoor)
+    local d = Library.round(level, get("seed"), kstep, kroom, kdoor, get("items"))
     if not d then return end
     local edge = level.edges[level.rooms[kroom].links[d]]
     kroom = edge.a == kroom and edge.b or edge.a

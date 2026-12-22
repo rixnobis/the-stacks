@@ -105,27 +105,30 @@ local function shape(level)
     end
 end
 
--- how many doors room r has, and whether one leads to a room (not the reading room) with a second door
-local function doors(level, r)
-    local n, on = 0, false
-    for _, e in pairs(level.rooms[r].links) do
-        local to = level.edges[e].a == r and level.edges[e].b or level.edges[e].a
-        local m = 0
-        for _ in pairs(level.rooms[to].links) do m = m + 1 end
-        n, on = n + 1, on or (to ~= 1 and m > 1)
+-- whether someone in room r with `keys` (a set) can leave it by a door other than edge e
+local function wayout(level, r, e, keys)
+    for _, o in pairs(level.rooms[r].links) do
+        if o ~= e and (level.edges[o].lock == 0 or keys[level.edges[o].lock]) then return true end
     end
-    return n, on
+    return false
 end
 
--- the keeper's night: he keeps to the doors, out of the reading room, does not stand still on a
--- floor where there is anywhere to go, and does not walk into a room with one door unless the room
--- he is in leads nowhere else; nil or what he did
+local function across(level, r, e)
+    return level.edges[e].a == r and level.edges[e].b or level.edges[e].a
+end
+
+-- the keeper's night, the archivist finding a key every 40 moves: he keeps to the doors, out of the
+-- reading room, does not stand still on a floor where there is anywhere to go, and does not walk into
+-- a room with no other way out unless every room next to him is like that; nil or what he did
 local function keeper(lib, level, seed)
     local r, from = lib.keeper(level), 0
     local seen, rooms = { [r] = true }, 1
     if r == 1 then return "starts in the reading room" end
+    local keys, items = {}, 0
     for step = 1, 200 do
-        local d = lib.round(level, seed, step, r, from)
+        local k = step % 40 == 0 and (seed + step / 40) % SPEC.locks + 1
+        if k and not keys[k] then keys[k], items = true, items + 2 ^ (6 + k) end
+        local d = lib.round(level, seed, step, r, from, items)
         if not d then
             for _, e in pairs(level.rooms[r].links) do
                 if level.edges[e].a ~= 1 and level.edges[e].b ~= 1 then return "stands still in room " .. r end
@@ -134,9 +137,18 @@ local function keeper(lib, level, seed)
         end
         local edge = level.edges[level.rooms[r].links[d]]
         if not edge then return "walks through a wall of room " .. r end
-        local _, on = doors(level, r)
-        r = edge.a == r and edge.b or edge.a
-        if on and r ~= 1 and doors(level, r) == 1 then return "walks into room " .. r .. ", which has one door" end
+        local on = false
+        for _, e in pairs(level.rooms[r].links) do
+            local to = across(level, r, e)
+            on = on or (to ~= 1 and wayout(level, to, e, keys))
+        end
+        local e = level.rooms[r].links[d]
+        r = across(level, r, e)
+        if on and r ~= 1 and not wayout(level, r, e, keys) then
+            local n = 0
+            for _ in pairs(level.rooms[r].links) do n = n + 1 end
+            return "walks into room " .. r .. (n == 1 and ", which has one door" or ", whose other doors are locked")
+        end
         from = lib.opposite(d)
         if r == 1 then return "comes into the reading room" end
         if not seen[r] then seen[r], rooms = true, rooms + 1 end
@@ -279,6 +291,14 @@ red("a keeper who minds no dead end", function(lib)
         return ways[Library.random(seed + step * 31)(#ways)]
     end
 end, "which has one door")
+
+red("a keeper who forgets the locks", function(lib)
+    local all = 0
+    for k = 1, SPEC.locks do all = all + 2 ^ (6 + k) end
+    lib.round = function(level, seed, step, r, from)
+        return Library.round(level, seed, step, r, from, all)
+    end
+end, "whose other doors are locked")
 
 print(failed and "FAILED" or "OK")
 os.exit(failed and 1 or 0)

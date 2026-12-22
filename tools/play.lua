@@ -193,7 +193,7 @@ local function play()
     local function round()
         while k and frame - k.at > k.left / 2048 do
             k.at, k.left, k.step, k.moved = k.at + k.left / 2048, ROUND, k.step + 1, true
-            local d = Library.round(level, seed, k.step, k.room, k.door)
+            local d = Library.round(level, seed, k.step, k.room, k.door, persist('items'))
             if not d then return end
             k.room, k.door = other(k.room, d), Library.opposite(d)
             heard = nil
@@ -266,7 +266,7 @@ local function play()
 
     -- which door he stands at as he appears: the game's own choice, which a player sees on the screen
     local function stands()
-        local goal = Library.round(level, seed, k.step + 1, k.room, k.door) or 0
+        local goal = Library.round(level, seed, k.step + 1, k.room, k.door, persist('items')) or 0
         local best, side = -1, 0
         for _, d in ipairs({ k.door, goal, 1, 2, 3, 4 }) do
             local a = block().arrive[d]

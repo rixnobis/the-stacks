@@ -27,11 +27,12 @@ run is a new library**, and the game guarantees each one can be finished.
   nothing else, adds a minute. When it
   goes out, the run ends at the last shelved book.
 - One "keeper" walks the floor all night, a room every 22 seconds, by a route that follows from the
-  seed, and must be avoided: there is no combat. Next door, his footsteps are heard and from which side.
-  He leaves rooms with a single door alone, so that there is a way out of every room he comes into,
-  except where that way is locked. In a room he walks between the doors; if he sees the archivist he follows, slower than they walk.
-  Being caught costs a minute of candle and a walk back to the reading room, where he never comes. It
-  never costs a book or a key, so it cannot make a floor unfinishable.
+  seed and the keys carried, and must be avoided: there is no combat. Next door, his footsteps are
+  heard and from which side. He leaves alone the rooms where his own door would be the only one the
+  archivist can open, unless he has nowhere else to go. In a room he walks between the doors; if he
+  sees the archivist he follows, slower than they walk. Being caught costs a minute of candle and a
+  walk back to the reading room, where he never comes. It never costs a book or a key, so it cannot
+  make a floor unfinishable.
 
 ## Generation: graph first, geometry second
 
