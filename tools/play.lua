@@ -192,7 +192,7 @@ local function play()
     end
     local function round()
         while k and frame - k.at > k.left / 2048 do
-            k.at, k.left, k.step = k.at + k.left / 2048, ROUND, k.step + 1
+            k.at, k.left, k.step, k.moved = k.at + k.left / 2048, ROUND, k.step + 1, true
             local d = Library.round(level, seed, k.step, k.room, k.door)
             if not d then return end
             k.room, k.door = other(k.room, d), Library.opposite(d)
@@ -264,12 +264,13 @@ local function play()
         return true
     end
 
-    -- out by the nearest open door that is not the one he came in by, then wait for his next move
+    -- back out by the door just come in by; or, when it was he who walked in, by the nearest open door
+    -- that is not his. Then wait for his next move.
     local function flee()
         fleeing = true
         local r, x, z = persist('room'), here()
         local best, way = 1e9, persist('door')
-        for d = 1, 4 do
+        for d = 1, k.moved and 4 or 0 do
             local e = level.edges[level.rooms[r].links[d] or 0]
             if e and d ~= k.door and (e.lock == 0 or has(persist('items'), 6 + e.lock)) then
                 local a = block().arrive[d]

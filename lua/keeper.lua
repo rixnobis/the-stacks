@@ -2,6 +2,7 @@
 -- up and down between the door he leaves by and the one he came by, or after the archivist
 -- while he can see them.
 local REACH = 900               -- raw units squared: about 0.75 m
+local HOLD = 36 * 4096          -- he stands 1.2 s before his first step: time to turn round and go
 local chasing, wait = false, 0
 
 local function near(a, b)
@@ -10,7 +11,7 @@ local function near(a, b)
 end
 
 function onEnable(self)
-    chasing, wait = false, 0
+    chasing, wait = false, HOLD
 end
 
 function onUpdate(self, dt)

@@ -23,6 +23,7 @@ local CANDLE = 12 * 60 * SECOND
 local STUB = 60 * SECOND
 local ROUND = 22 * SECOND      -- the keeper gives each room this long
 local SNUFF = 60 * SECOND  -- what being caught costs
+local CLOSE = 10000         -- raw units squared: 2.4 m
 
 local level, room, block
 local leaving, frame, sayUntil = nil, 0, 0
@@ -210,15 +211,23 @@ local function spot(d)
     return { x = FixedPoint.newFromRaw(at.x), y = FixedPoint.new(0), z = FixedPoint.newFromRaw(at.z) }
 end
 
--- The keeper is in this room: he stands at the door he came by and starts across.
+-- The keeper is in this room: he stands at the door he came by and starts across. With the
+-- archivist close to that door, he has already reached the one he will leave by, or the middle.
 function keeperIn()
     local body = Entity.Find("Keeper")
-    local d = kdoor
-    if d == get("door") then d = 0 end       -- never on top of the player: he is mid-room already
-    Entity.SetPosition(body, spot(d))
-    Entity.SetActive(body, true)
     kturn = false
     kgoal = Library.round(level, get("seed"), kstep + 1, kroom, kdoor)
+    local me, d = Player.GetPosition(), 0
+    for _, side in ipairs({ kdoor, kgoal or 0 }) do
+        local at = block.arrive[side]
+        local dx, dz = me.x._raw - at.x, me.z._raw - at.z
+        if dx * dx + dz * dz > CLOSE then
+            d = side
+            break
+        end
+    end
+    Entity.SetPosition(body, spot(d))
+    Entity.SetActive(body, true)
     sound("keeper", 120)
     say("The keeper is here.")
 end
