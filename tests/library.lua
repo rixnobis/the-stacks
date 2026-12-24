@@ -28,7 +28,7 @@ local source = assert(io.open("lua/library.lua")):read("*a")
 local checked, sites = source:gsub(" %% ", " %% Console %% ")
 local Library = assert((loadstring or load)(checked, "@lua/library.lua"))()
 print(sites .. " uses of % checked against the console's")
-local blocks, SPEC = Blocks, FloorSpec
+local blocks, SPEC = Blocks, nil      -- SPEC: the night being tested
 
 -- plays a floor; the exact set of things that can be carried back to room 1
 local function finishable(level)
@@ -212,14 +212,18 @@ local function suite(lib, count)
 end
 
 local failed = false
-local found, stats = suite(Library, seeds)
-print(string.format("%d floors: %d findings; re-rolls %.3f a floor, at most %d; %d with a loop", seeds, #found,
-    stats.tries / seeds, stats.worst, stats.loops))
-print(string.format("the keeper walks %.1f of the %d rooms in 200 moves", stats.walked / seeds, SPEC.rooms))
-print(string.format("%d spoiled floors: %d unfinishable, %d still fine, solver and play agree on all: %s",
-    stats.bad + stats.good, stats.bad, stats.good, tostring(#found == 0)))
-for i = 1, math.min(#found, 10) do print("  " .. found[i]) end
-if #found > 0 or stats.bad == 0 or stats.good == 0 then failed = true end
+for n, night in ipairs(Nights) do
+    SPEC = night
+    local found, stats = suite(Library, seeds)
+    print(string.format("night %d, %d rooms, %d locks, %d books", n, SPEC.rooms, SPEC.locks, SPEC.books))
+    print(string.format("  %d floors: %d findings; re-rolls %.3f a floor, at most %d; %d with a loop", seeds, #found,
+        stats.tries / seeds, stats.worst, stats.loops))
+    print(string.format("  the keeper walks %.1f of the rooms in 200 moves", stats.walked / seeds))
+    print(string.format("  %d spoiled floors: %d unfinishable, %d still fine, solver and play agree on all: %s",
+        stats.bad + stats.good, stats.bad, stats.good, tostring(#found == 0)))
+    for i = 1, math.min(#found, 10) do print("    " .. found[i]) end
+    if #found > 0 or stats.bad == 0 or stats.good == 0 then failed = true end
+end
 
 local function red(name, change, want)
     local lib = {}

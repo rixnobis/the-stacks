@@ -5,11 +5,19 @@ The library rearranges itself every run, and every piece of the game is produced
 generator writes a splashedit-ng project (scenes, meshes, textures, Lua), and splashedit-ng's own
 exporter builds the disc. There is no C or C++ in the game.
 
-Status: a whole floor plays start to finish in PCSX-Redux and from the CD image, and on a real
-SCPH-5501 with the files served over the serial port. The floor plan is
-generated at runtime from a seed, guaranteed solvable; each room is its own scene, streamed as you
-walk through a door; you find the keys, open the locks, and carry the chained books back to the shelf.
-See [DESIGN.md](DESIGN.md).
+You are the night archivist. Find the keys, open the locks, and carry the chained books back to the shelf
+in the reading room before your candle is out. Someone else walks the library at night: when he is in the
+room, leave. There are four nights, and each floor is made on the console from a seed, always one that can
+be finished. See [DESIGN.md](DESIGN.md).
+
+| Pad | |
+|---|---|
+| Up, Down, Left, Right (or the left stick) | walk and turn |
+| Square | run |
+| L1, R1 | step sideways |
+| Cross | take, shelve, close a page |
+| Left, Right on the title | pick a night already reached |
+| L2 + R2 held on the title | Right picks any night |
 
 ![A floor of The Stacks, from the title to the last book shelved](shots/the-stacks-floor.png)
 
@@ -22,13 +30,17 @@ The same floor on the SCPH-5501, played by `tools/tour.sh`'s build:
     SPLASHEDIT=<splashedit> SPLASHPACK_CLI=<splashpack-cli> ./build.sh [out]
 
 generates `out/project` (open it in splashedit-ng), bakes its fixed cameras with the editor under
-xvfb, and exports the game to `out/game`. With `ENGINE_CD` set it also writes a `out/thestacks.bin`
+xvfb, and exports the game to `out/game`. Both programs come from splashedit-ng: the editor is in its nightly
+bundle, `splashpack-cli` is built from its source (the `cli` target of the same name). With `ENGINE_CD` set it also writes an `out/thestacks.bin`
 disc image. `ONLY="chapel reading" ./build.sh` bakes just those rooms, to look at one.
 
 `REDUX=<pcsx-redux> BIOS=<openbios.bin> ENGINE=<psxsplash.ps-exe> tools/play.sh out shots/` boots the
-game in a headless PCSX-Redux and plays a whole floor on the pad, start to finish.
+game in a headless PCSX-Redux and plays a whole floor on the pad, start to finish. `PLAY_NIGHT=3 PLAY_DODGE=1 PLAY_BLIND=1` plays the third
+night, keeps away from the keeper, and knows only the rooms it has walked into.
 
-`tools/tour.sh out tour/ [seed]` makes a copy that plays itself with no pad, for a real console: it goes
+`tools/repack.sh out` exports again after a change to scripts, texts or sounds, and keeps the baked cameras.
+
+`tools/tour.sh out tour/ [seed] [night]` makes a copy that plays itself with no pad, for a real console: it goes
 through the whole floor and prints each room's frame time and the position of the music.
 
 ## The floor

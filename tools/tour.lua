@@ -1,13 +1,13 @@
--- lua5.2 tools/tour.lua <build>/project/scripts <seed>: prints a ticker.lua that plays the floor of <seed>
+-- lua5.2 tools/tour.lua <build>/project/scripts <seed> [night]: prints a ticker.lua that plays the floor of <seed>
 -- with no pad and no emulator, for a console on the farm. It starts the run, takes what each room has, goes
 -- through the doors in an order worked out here, shelves the books, and prints for every room its frame time
 -- and where the music is. The archivist stands where the door put him, and the keeper cannot catch him.
 -- Test builds only: write it over scripts/ticker.lua and export again (tools/tour.sh).
-local dir, seed = arg[1], tonumber(arg[2])
+local dir, seed, NIGHT = arg[1], tonumber(arg[2]), tonumber(arg[3] or 3)
 _G.Library = dofile(dir .. "/library.lua") or _G.Library
 dofile(dir .. "/floor.lua")
 local level
-level, seed = Library.build(seed, Blocks, FloorSpec)
+level, seed = Library.build(seed, Blocks, Nights[NIGHT])
 
 local steps, room, keys, left = {}, 1, {}, level.books
 local taken = {}
@@ -59,12 +59,15 @@ go(function(r) return r == 1 end)
 add('"s"')
 
 print("local STEPS = { " .. table.concat(steps, ", ") .. " }")
-print("local SEED, KEEPER = " .. seed .. ", " .. Library.keeper(level))
+print("local SEED, KEEPER, NIGHT = " .. seed .. ", " .. Library.keeper(level) .. ", " .. NIGHT)
 print([[
 local n, sum, order, row = 0, 0, nil, nil
 local pressed = Input.IsPressed
+MemCard.Save = function() return false end      -- no save on a farm console's card
 Input.IsPressed = function(pad, button)
-    return Scene.GetIndex() == 0 and n == 90 and button == Input.START or pressed(pad, button)
+    if Scene.GetIndex() == 0 then return n == 90 and button == Input.START end
+    if Stacks.reading() then return button == Input.CROSS and n % 20 == 15 end      -- closes the page
+    return pressed(pad, button)
 end
 
 function onUpdate(self, dt)
@@ -74,6 +77,8 @@ function onUpdate(self, dt)
     if Scene.GetIndex() == 0 then
         if n == 60 then print("tour: title, music " .. tostring(Music and Music.IsPlaying())) end
         if n == 90 then
+            Persist.Set("night", NIGHT)
+            Persist.Set("candle", 3000 * 122880)
             Persist.Set("seed", SEED)
             Persist.Set("kroom", KEEPER)
             Persist.Set("tour", 1)

@@ -11,19 +11,22 @@
 -- (seconds: sets the candle this short at the first door, and PLAY_MEET=1
 -- (puts the keeper in the second room), the only things it ever writes. PLAY_DODGE=1 keeps out
 -- of the keeper's way on what the game tells a player: he is in the room, or his steps were heard
--- next door. Without it the archivist walks on as if he was not there.
+-- next door. Without it the archivist walks on as if he was not there. PLAY_BLIND=1 hides the plan of
+-- the floor from the archivist: only rooms walked into are known, with their doors, as for a player.
+-- PLAY_NIGHT (1 to 4) picks the night on the title, with the buttons that open them all.
 
 local ffi = require('ffi')
 local bit = require('bit')
 local scripts, outdir = os.getenv('PLAY_LUA'), os.getenv('PLAY_OUT')
 local burn = tonumber(os.getenv('PLAY_BURN') or '')
-local meet, dodge = os.getenv('PLAY_MEET'), os.getenv('PLAY_DODGE')
+local meet, dodge, blind = os.getenv('PLAY_MEET'), os.getenv('PLAY_DODGE'), os.getenv('PLAY_BLIND')
+local night = tonumber(os.getenv('PLAY_NIGHT') or 1)
 local startFrame, limit = tonumber(os.getenv('START_FRAME') or 600), tonumber(os.getenv('PLAY_LIMIT') or 60000)
 dofile(scripts .. '/library.lua')
 dofile(scripts .. '/floor.lua')
 dofile(scripts .. '/../spots.lua')
 
-local START, UP, RIGHT, LEFT, CROSS, SQUARE = 3, 4, 5, 7, 14, 15
+local START, UP, RIGHT, LEFT, L2, R2, CROSS, SQUARE = 3, 4, 5, 7, 8, 9, 14, 15
 local M = 4096 / 100            -- raw position units in a metre
 local ram = ffi.cast('int32_t*', PCSX.getMemPtr())
 local bytes = ffi.cast('uint8_t*', PCSX.getMemPtr())
@@ -62,10 +65,10 @@ end
 -- Persist entries: char key[32], int32 value, bool used
 local table0
 local function findPersist()
-    for a = 0, 0x200000 - 640, 4 do
+    for a = 80, 0x200000 - 640, 4 do      -- night and reached come first, from the title
         if ram[a / 4] == 0x64656573 and ram[a / 4 + 1] == 0 and bytes[a + 36] == 1
             and ffi.string(bytes + a + 40) == 'room' then
-            table0 = a
+            table0 = a - 80
             return true
         end
     end
@@ -151,12 +154,16 @@ local DOORS = { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } }
 
 local function play()
     wait(startFrame)
+    press(L2, true) press(R2, true) wait(10)
+    for _ = 2, night do tap(RIGHT) end
+    press(L2, false) press(R2, false) wait(10)
     shot('title')
     tap(START)
     while not findPersist() do wait(10) if frame > startFrame + 600 then quit(1, 'no run began') end end
     local seed = persist('seed')
-    local level = Library.generate(seed, Blocks, FloorSpec)
-    say('seed %d: %d rooms, %d doors', seed, #level.rooms, #level.edges)
+    local level = Library.generate(seed, Blocks, Nights[night])
+    if persist('night') ~= night then quit(1, 'the title began night ' .. persist('night')) end
+    say('night %d, seed %d: %d rooms, %d doors', night, seed, #level.rooms, #level.edges)
     for r, room in ipairs(level.rooms) do
         local s = ''
         for d = 1, 4 do
@@ -180,7 +187,7 @@ local function play()
 
     -- The keeper's round, followed from what Persist held at the last door: he moves on the clock, so
     -- this says when "The keeper is here" or "Footsteps, to the east" is on the screen.
-    local ROUND = 22 * 122880
+    local ROUND = Nights[night].round * 122880
     local k, heard, fleeing = nil, nil, false
     local function follow()
         k = { here = persist('room'), room = persist('kroom'), door = persist('kdoor'), step = persist('kstep'), left = persist('kleft'), at = frame }
@@ -343,6 +350,15 @@ local function play()
             wait(20)
             shot(book and 'took a book' or 'took a key')
             if persist('items') == items then quit(1, 'could not pick up in room ' .. r) end
+            if book then        -- its page; the candle and the keeper wait until it is closed
+                local t = frame
+                wait(50)
+                shot('a page')
+                tap(CROSS)
+                wait(30)
+                shot('the page closed')
+                if k then k.at = k.at + frame - t - 30 end
+            end
             say('room %d: took %s', r, book and 'book ' .. room.book or 'key ' .. room.key)
         else
             -- the first step towards the nearest room worth going to
@@ -355,8 +371,11 @@ local function play()
                 local n = queue[head]
                 head = head + 1
                 local o = level.rooms[n]
-                if (all and n == 1) or (not all and ((o.book and not has(items, o.book - 1)) or (o.key and not has(items, 6 + o.key)))) then goal = n end
-                for d = 1, 4 do
+                if all and n == 1 then goal = n
+                elseif all then -- on the way home, past what is left
+                elseif blind and not visited[n] then goal = n
+                elseif not blind and ((o.book and not has(items, o.book - 1)) or (o.key and not has(items, 6 + o.key))) then goal = n end
+                for d = 1, blind and not visited[n] and 0 or 4 do
                     local e = level.edges[o.links[d] or 0]
                     if e and (e.lock == 0 or has(items, 6 + e.lock)) then
                         local to = e.a == n and e.b or e.a
@@ -395,10 +414,11 @@ local function play()
                 wait(30)
                 if persist('shelved') ~= 2 ^ level.books - 1 then quit(1, 'the shelf did not take the books') end
                 wait(60)
+                wait(300)       -- the memory card
                 shot('the ending')
                 tap(START)
                 wait(240)       -- and back to the title, ready for another floor
-                quit(0, string.format('FINISHED seed %d: %d room changes, slowest %d frames, caught %d times, dodged %d, %d s of candle left, %d frames in all', seed, loads, worst, catches, dodges, persist('candle') / 122880, frame))
+                quit(0, string.format('FINISHED night %d seed %d: %d room changes, slowest %d frames, caught %d times, dodged %d, %d s of candle left, %d frames in all', night, seed, loads, worst, catches, dodges, persist('candle') / 122880, frame))
             end
             hold(other(r, first[goal]))
             if not through(first[goal]) then quit(1, 'door ' .. first[goal] .. ' of room ' .. r .. ' did not open') end
