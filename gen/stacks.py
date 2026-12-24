@@ -28,10 +28,10 @@ from craft import GTE_SCALING, PLAYER_HEIGHT, TEXTURES, Mesh, mesh_c, obj, png, 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The nights, one floor each. candle: seconds of it at the start. round: seconds the keeper gives a room.
 NIGHTS = [
-    {"rooms": 8, "locks": 1, "books": 3, "candle": 600, "round": 28},
-    {"rooms": 10, "locks": 2, "books": 5, "candle": 660, "round": 25},
-    {"rooms": 13, "locks": 3, "books": 7, "candle": 720, "round": 22},
-    {"rooms": 15, "locks": 3, "books": 7, "candle": 660, "round": 18},
+    {"rooms": 8, "locks": 1, "books": 3, "candle": 480, "round": 28},
+    {"rooms": 10, "locks": 2, "books": 5, "candle": 540, "round": 25},
+    {"rooms": 13, "locks": 3, "books": 7, "candle": 600, "round": 22},
+    {"rooms": 15, "locks": 3, "books": 7, "candle": 600, "round": 18},
 ]
 
 
