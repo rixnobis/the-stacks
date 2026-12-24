@@ -25,7 +25,6 @@ local STUB = 60 * SECOND
 local SNUFF = 60 * SECOND  -- what being caught costs
 local CLOSE = 10000         -- raw units squared: 2.4 m
 
-local COUNT = { "one", "two", "three", "four", "five", "six", "seven" }
 local NIGHTS = { "first", "second", "third", "last" }
 
 local level, room, block
@@ -34,6 +33,7 @@ local reading              -- the frame a book was opened at; nothing moves unti
 local leaving, frame, sayUntil = nil, 0, 0
 local kroom, kdoor, kstep, kleft = 0, 0, 0, 0
 local kgoal, kturn = nil, false  -- the door the keeper will leave by; whether he is walking to it
+local saving               -- the frame to write the card at: it takes seconds, the ending goes up first
 local candle, shown = 0, nil     -- Persist's candle while in a room, and the seconds on the HUD
 
 local function has(mask, bit)
@@ -145,7 +145,7 @@ local function tonight(n)
     local t = Nights[n]
     Persist.Set("night", n)
     text("title", "night", "The " .. NIGHTS[n] .. " night")
-    text("title", "size", t.rooms .. " rooms, " .. COUNT[t.books] .. " books, " .. t.candle / 60 .. " minutes")
+    text("title", "size", t.rooms .. " rooms, " .. t.books .. " books, " .. t.candle / 60 .. " minutes")
 end
 
 local function begin()
@@ -343,6 +343,8 @@ local function open(page)
     reading = frame
     text("book", "title", page[1])
     for i = 1, 3 do text("book", "line" .. i, page[i + 1] or "") end
+    show("message", false)
+    sayUntil = 0
     show("book", true)
 end
 
@@ -407,7 +409,8 @@ function Stacks.shelve()
             endrun("Every book is home.", "The bell rings, and the doors move.")
             if get("reached") == n then
                 Persist.Set("reached", n + 1)
-                if MemCard.Save(0, SAVE, { reached = n + 1 }) then text("ending", "again", "Saved. Press Start") end
+                text("ending", "again", "Saving...")
+                saving = frame + 3
             end
             Persist.Set("night", n + 1)
         end
@@ -460,7 +463,13 @@ function Stacks.tick(dt)
             print("stacks: candle out")
         end
     end
-    if not room then   -- the title, or the ending (Start only: Cross has just shelved the last book)
+    if saving and frame >= saving then
+        saving = nil
+        local done = MemCard.Save(0, SAVE, { reached = get("reached") })
+        text("ending", "again", done and "Saved. Press Start" or "Press Start")
+        return
+    end
+    if not room and not saving then   -- the title, or the ending (Start only: Cross has just shelved the last book)
         if Scene.GetIndex() ~= 0 then
             if Input.IsPressed(1, Input.START) then leave(0) end
         elseif Input.IsPressed(1, Input.START) or Input.IsPressed(1, Input.CROSS) then

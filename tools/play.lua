@@ -414,6 +414,7 @@ local function play()
                 wait(30)
                 if persist('shelved') ~= 2 ^ level.books - 1 then quit(1, 'the shelf did not take the books') end
                 wait(60)
+                wait(300)       -- the memory card
                 shot('the ending')
                 tap(START)
                 wait(240)       -- and back to the title, ready for another floor
