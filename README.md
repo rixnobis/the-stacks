@@ -19,7 +19,7 @@ be finished. See [DESIGN.md](DESIGN.md).
 | Left, Right on the title | pick a night already reached |
 | L2 + R2 held on the title | Right picks any night |
 
-![The last night: the title, a chained book, a page, the keeper, a key, and the way home](shots/last-night.png)
+![The last night: the title, a candle stub, a page, the keeper, a key, and the way home](shots/last-night.png)
 
 The disc image is on the [releases page](https://github.com/rixnobis/the-stacks/releases).
 

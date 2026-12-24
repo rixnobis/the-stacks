@@ -374,7 +374,7 @@ local function play()
                 if all and n == 1 then goal = n
                 elseif all then -- on the way home, past what is left
                 elseif blind and not visited[n] then goal = n
-                elseif not blind and ((o.book and not has(items, o.book - 1)) or (o.key and not has(items, 6 + o.key))) then goal = n end
+                elseif (o.book and not has(items, o.book - 1)) or (o.key and not has(items, 6 + o.key)) then goal = n end
                 for d = 1, blind and not visited[n] and 0 or 4 do
                     local e = level.edges[o.links[d] or 0]
                     if e and (e.lock == 0 or has(items, 6 + e.lock)) then
