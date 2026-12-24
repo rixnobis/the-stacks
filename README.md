@@ -31,7 +31,7 @@ The same floor on the SCPH-5501, played by `tools/tour.sh`'s build:
 
 generates `out/project` (open it in splashedit-ng), bakes its fixed cameras with the editor under
 xvfb, and exports the game to `out/game`. Both programs come from splashedit-ng: the editor is in its nightly
-bundle, `splashpack-cli` is built from its source (the `cli` target of the same name). With `ENGINE_CD` set it also writes a `out/thestacks.bin`
+bundle, `splashpack-cli` is built from its source (the `cli` target of the same name). With `ENGINE_CD` set it also writes an `out/thestacks.bin`
 disc image. `ONLY="chapel reading" ./build.sh` bakes just those rooms, to look at one.
 
 `REDUX=<pcsx-redux> BIOS=<openbios.bin> ENGINE=<psxsplash.ps-exe> tools/play.sh out shots/` boots the

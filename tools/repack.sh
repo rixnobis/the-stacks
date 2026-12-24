@@ -10,6 +10,7 @@ done
 python3 "$here/tools/keepbakes.py" "$out/project" "$out/project.new"
 rm -rf "$out/project"; mv "$out/project.new" "$out/project"
 mapfile -t scenes < <(cut -f1 "$out/project/scenes.txt" | sed "s|^|$out/project/|")
+rm -f "$out"/thestacks.*
 "$SPLASHPACK_CLI" build "${scenes[@]}" -o "$out/game" | tee "$out/export.txt"
 if [ -n "${ENGINE_CD:-}" ]; then
     "$SPLASHPACK_CLI" disc "${scenes[@]}" --engine "$ENGINE_CD" --project "$out/project" -o "$out/thestacks.bin"

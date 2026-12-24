@@ -17,7 +17,7 @@ NIGHTS = [
     [
         ("The Second Archivist", "I marked each door with chalk.", "In the morning the chalk was all in",
          "one room, in rows, like writing."),
-        ("On Keys", "Iron, brass and silver. They never", "lie near the door they open.", "Somebody carries them off at night."),
+        ("On Keys", "Iron, brass and silver. They seldom", "lie near the door they open.", "Somebody carries them off at night."),
         ("On the Keeper", "He does not hurt anyone. He pinches", "the candle and walks you back, the",
          "way you would a child."),
         ("A Bill for Candles", "Two hundred and ten, for one winter.", "The abbot asks who else is reading.",

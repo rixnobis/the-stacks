@@ -407,11 +407,9 @@ function Stacks.shelve()
             endrun("Every book is home.", "He has put his lantern down. Go.")
         else
             endrun("Every book is home.", "The bell rings, and the doors move.")
-            if get("reached") == n then
-                Persist.Set("reached", n + 1)
-                text("ending", "again", "Saving...")
-                saving = frame + 3
-            end
+            if get("reached") <= n then Persist.Set("reached", n + 1) end
+            text("ending", "again", "Saving...")
+            saving = frame + 3
             Persist.Set("night", n + 1)
         end
         sound("bell", 110)
@@ -465,8 +463,11 @@ function Stacks.tick(dt)
     end
     if saving and frame >= saving then
         saving = nil
-        local done = MemCard.Save(0, SAVE, { reached = get("reached") })
-        text("ending", "again", done and "Saved. Press Start" or "Press Start")
+        -- the card may hold more than this session knows: it was put in later, or did not read at the title
+        local card = MemCard.Load(0, SAVE)
+        local done = card and card.reached and card.reached >= get("reached")
+            or MemCard.Save(0, SAVE, { reached = get("reached") })
+        text("ending", "again", done and "Saved. Press Start" or "Not saved. Press Start")
         return
     end
     if not room and not saving then   -- the title, or the ending (Start only: Cross has just shelved the last book)

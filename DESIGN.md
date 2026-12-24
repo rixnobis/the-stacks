@@ -22,7 +22,7 @@ run is a new library**, and the game guarantees each one can be finished.
   and three, five, seven and seven books. Finishing one opens the next, losing one means trying it again
   in another library, and the last has its own ending. The memory card keeps the night reached. The
   numbers are `NIGHTS` in `gen/stacks.py`.
-- The seed of a night comes from how long the title screen waited for Start.
+- The seed of a night comes from the frame at which Start was pressed, counted from power-on.
 - Each chained book has a page to read, written by an earlier archivist (`gen/books.py`). Nothing moves
   while it is open, the candle included. Shelving all of them in the reading room ends the night.
 - A candle burns down in real time, eight or nine minutes of it. A stub, found in some of the rooms that
