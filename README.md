@@ -19,9 +19,11 @@ be finished. See [DESIGN.md](DESIGN.md).
 | Left, Right on the title | pick a night already reached |
 | L2 + R2 held on the title | Right picks any night |
 
-![A floor of The Stacks, from the title to the last book shelved](shots/the-stacks-floor.png)
+![The last night: the title, a chained book, a page, the keeper, a key, and the way home](shots/last-night.png)
 
-The same floor on the SCPH-5501, played by `tools/tour.sh`'s build:
+The disc image is on the [releases page](https://github.com/rixnobis/the-stacks/releases).
+
+A floor of an earlier build on the SCPH-5501, played by `tools/tour.sh`'s build:
 
 ![The Stacks on a PlayStation, from the title to the last book shelved](shots/the-stacks-ps1.png)
 

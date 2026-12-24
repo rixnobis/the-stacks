@@ -145,4 +145,4 @@ genre's door sequences always cost.
    between them in Redux.
 3. Done. All blocks, one scene per room; a whole floor plays start to finish in Redux and from the CD image.
 4. Done. Seven books, the candle, the keeper, music and sound; a floor that plays itself on an SCPH-5501.
-5. In progress. Four nights, the pages, the save, and a disc image to download.
+5. Done. Four nights, the pages, the save, and a disc image to download.
