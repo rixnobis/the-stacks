@@ -63,8 +63,11 @@ print("local SEED, KEEPER, NIGHT = " .. seed .. ", " .. Library.keeper(level) ..
 print([[
 local n, sum, order, row = 0, 0, nil, nil
 local pressed = Input.IsPressed
+MemCard.Save = function() return false end      -- no save on a farm console's card
 Input.IsPressed = function(pad, button)
-    return Scene.GetIndex() == 0 and n == 90 and button == Input.START or pressed(pad, button)
+    if Scene.GetIndex() == 0 then return n == 90 and button == Input.START end
+    if Stacks.reading() then return button == Input.CROSS and n % 20 == 15 end      -- closes the page
+    return pressed(pad, button)
 end
 
 function onUpdate(self, dt)
