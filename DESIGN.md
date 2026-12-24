@@ -25,7 +25,7 @@ run is a new library**, and the game guarantees each one can be finished.
 - The seed of a night comes from how long the title screen waited for Start.
 - Each chained book has a page to read, written by an earlier archivist (`gen/books.py`). Nothing moves
   while it is open, the candle included. Shelving all of them in the reading room ends the night.
-- A candle burns down in real time, eight to ten minutes of it. A stub, found in some of the rooms that
+- A candle burns down in real time, eight or nine minutes of it. A stub, found in some of the rooms that
   hold nothing else, adds a minute. When it goes out, the night is lost.
 - One "keeper" walks the floor all night, a room every 28 seconds on the first
   night down to 18 on the last, by a route that follows from the seed and the keys carried. He must be

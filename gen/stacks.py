@@ -30,8 +30,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NIGHTS = [
     {"rooms": 8, "locks": 1, "books": 3, "candle": 480, "round": 28},
     {"rooms": 10, "locks": 2, "books": 5, "candle": 540, "round": 25},
-    {"rooms": 13, "locks": 3, "books": 7, "candle": 600, "round": 22},
-    {"rooms": 15, "locks": 3, "books": 7, "candle": 600, "round": 18},
+    {"rooms": 13, "locks": 3, "books": 7, "candle": 540, "round": 22},
+    {"rooms": 15, "locks": 3, "books": 7, "candle": 480, "round": 18},
 ]
 
 
