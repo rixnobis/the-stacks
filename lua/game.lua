@@ -3,6 +3,7 @@
 -- One scene is one block (a kind of room). A run is a seed: the floor is made again
 -- from it each time a room loads, and what the player has done so far travels in
 -- Persist, as numbers:
+--   night   which of the Nights (floor.lua) it is, from 1; `reached` the last one that may be played
 --   seed    the seed that makes the floor (Library.build's second result)
 --   room    the room the player is in, `door` the side they came in by (0: the start)
 --   items   what has been picked up: bit b-1 for book b, bit 6+k for key k
@@ -16,16 +17,20 @@
 local COMPASS = { "north", "east", "south", "west" }
 local PAN = { 64, 112, 64, 16 }    -- where a sound through that door sits, 0 left to 127 right
 local KEYS = { "iron", "brass", "silver" }
+local SAVE = "NIGHT"        -- the memory card save: { reached = n }
 local FADE = 6             -- frames, each way, through a door
 local SAY = 100            -- frames a message stays
 local SECOND = 30 * 4096   -- onUpdate's dt counts 4096 for a thirtieth of a second
-local CANDLE = 12 * 60 * SECOND
 local STUB = 60 * SECOND
-local ROUND = 22 * SECOND      -- the keeper gives each room this long
 local SNUFF = 60 * SECOND  -- what being caught costs
 local CLOSE = 10000         -- raw units squared: 2.4 m
 
+local COUNT = { "one", "two", "three", "four", "five", "six", "seven" }
+local NIGHTS = { "first", "second", "third", "last" }
+
 local level, room, block
+local night                -- its row of Nights
+local reading              -- the frame a book was opened at; nothing moves until it is closed
 local leaving, frame, sayUntil = nil, 0, 0
 local kroom, kdoor, kstep, kleft = 0, 0, 0, 0
 local kgoal, kturn = nil, false  -- the door the keeper will leave by; whether he is walking to it
@@ -135,8 +140,17 @@ local function leave(scene)
     leaving = { scene = scene, at = frame + FADE }
 end
 
+-- the title's two lines about the night that Start begins
+local function tonight(n)
+    local t = Nights[n]
+    Persist.Set("night", n)
+    text("title", "night", "The " .. NIGHTS[n] .. " night")
+    text("title", "size", t.rooms .. " rooms, " .. COUNT[t.books] .. " books, " .. t.candle / 60 .. " minutes")
+end
+
 local function begin()
-    local floor, seed, tries = Library.build(Timer.GetFrameCount() % 100000 * 7907 % 1000000, Blocks, FloorSpec)
+    local spec = Nights[get("night")]
+    local floor, seed, tries = Library.build(Timer.GetFrameCount() % 100000 * 7907 % 1000000, Blocks, spec)
     print("stacks: seed " .. seed .. " tries " .. tries)
     Persist.Set("seed", seed)
     Persist.Set("room", 1)
@@ -144,12 +158,12 @@ local function begin()
     Persist.Set("items", 0)
     Persist.Set("shelved", 0)
     Persist.Set("turned", 0)
-    Persist.Set("candle", CANDLE)
+    Persist.Set("candle", spec.candle * SECOND)
     Persist.Set("stubs", 0)
     Persist.Set("kroom", Library.keeper(floor))
     Persist.Set("kdoor", 0)
     Persist.Set("kstep", 0)
-    Persist.Set("kleft", ROUND)
+    Persist.Set("kleft", spec.round * SECOND)
     leave(Blocks[1].scene)
 end
 
@@ -157,11 +171,20 @@ function onSceneCreationEnd()
     if Music then Music.Play("NIGHT") end
     if Scene.GetIndex() == 0 then
         freeze()
+        if get("night") == 0 then
+            local saved = MemCard.Load(0, SAVE)
+            local n = saved and saved.reached or 1
+            if n < 1 or n > #Nights then n = 1 end
+            Persist.Set("night", n)
+            Persist.Set("reached", n)
+        end
+        tonight(get("night"))
         show("title", true)
         return
     end
     controls()
-    level = Library.generate(get("seed"), Blocks, FloorSpec)
+    night = Nights[get("night")]
+    level = Library.generate(get("seed"), Blocks, night)
     room = level.rooms[get("room")]
     block = Blocks[room.block]
     print("stacks: room " .. get("room") .. " " .. block.name)
@@ -241,7 +264,7 @@ end
 local function keeperMoves()
     local here = get("room")
     if kroom == here then keeperOut() end
-    kstep, kleft = kstep + 1, ROUND
+    kstep, kleft = kstep + 1, night.round * SECOND
     local d = Library.round(level, get("seed"), kstep, kroom, kdoor, get("items"))
     if not d then return end
     local edge = level.edges[level.rooms[kroom].links[d]]
@@ -314,13 +337,26 @@ function Stacks.door(d)
     leave(Blocks[level.rooms[to].block].scene)
 end
 
+-- a page of a book, over the room; the candle and the keeper wait
+local function open(page)
+    freeze()
+    reading = frame
+    text("book", "title", page[1])
+    for i = 1, 3 do text("book", "line" .. i, page[i + 1] or "") end
+    show("book", true)
+end
+
+function Stacks.reading()
+    return reading ~= nil
+end
+
 function Stacks.take(self, kind, k)
     if leaving or not room then return end
     Entity.SetActive(self, false)
     if kind == "book" then
         mark("items", BITS[room.book])
         sound("book")
-        say("A chained book. " .. count(get("items"), level.books) .. " of " .. level.books .. ".")
+        open(Books[get("night")][room.book])
     elseif kind == "stub" then
         mark("stubs", BITS[get("room")])
         candle = candle + STUB
@@ -336,8 +372,8 @@ function Stacks.take(self, kind, k)
     hud()
 end
 
--- the run is over; `line` is the first line of the ending card
-local function endrun(line)
+-- the run is over; `line` and `more` are the ending card
+local function endrun(line, more)
     freeze()
     for _, name in ipairs({ "Shelf", "Book", "Key 1", "Key 2", "Key 3", "Stub" }) do
         local thing = Entity.Find(name)
@@ -348,6 +384,7 @@ local function endrun(line)
     show("hud", false)
     show("message", false)
     text("ending", "line", line)
+    text("ending", "more", more)
     show("ending", true)
 end
 
@@ -363,7 +400,17 @@ function Stacks.shelve()
     local n = count(get("shelved"), level.books)
     for b = 1, n do Entity.SetActive(Entity.Find("Shelved " .. b), true) end
     if n == level.books then
-        endrun("Every book is home.")
+        local n = get("night")
+        if n == #Nights then
+            endrun("Every book is home.", "He has put his lantern down. Go.")
+        else
+            endrun("Every book is home.", "The bell rings, and the doors move.")
+            if get("reached") == n then
+                Persist.Set("reached", n + 1)
+                if MemCard.Save(0, SAVE, { reached = n + 1 }) then text("ending", "again", "Saved. Press Start") end
+            end
+            Persist.Set("night", n + 1)
+        end
         sound("bell", 110)
         print("stacks: finished")
     elseif fresh > 0 then
@@ -387,6 +434,15 @@ function Stacks.tick(dt)
         end
         return
     end
+    if reading then
+        if frame > reading + 12 and Input.IsPressed(1, Input.CROSS) then
+            reading = nil
+            show("book", false)
+            say("A chained book. " .. count(get("items"), level.books) .. " of " .. level.books .. ".")
+            controls()
+        end
+        return
+    end
     if sayUntil > 0 and frame >= sayUntil then
         show("message", false)
         sayUntil = 0
@@ -398,7 +454,8 @@ function Stacks.tick(dt)
         if candle < 0 then candle = 0 end
         clock()
         if candle == 0 then
-            endrun("The candle is out: " .. count(get("shelved"), level.books) .. " of " .. level.books .. " shelved.")
+            endrun("The candle is out: " .. count(get("shelved"), level.books) .. " of " .. level.books .. " shelved.",
+                "The bell will ring all the same.")
             sound("snuff", 110)
             print("stacks: candle out")
         end
@@ -408,6 +465,11 @@ function Stacks.tick(dt)
             if Input.IsPressed(1, Input.START) then leave(0) end
         elseif Input.IsPressed(1, Input.START) or Input.IsPressed(1, Input.CROSS) then
             begin()
+        else        -- left and right pick a night already reached; with L2 and R2 held, any
+            local n, last = get("night"), get("reached")
+            if Input.IsHeld(1, Input.L2) and Input.IsHeld(1, Input.R2) then last = #Nights end
+            if Input.IsPressed(1, Input.LEFT) and n > 1 then tonight(n - 1) end
+            if Input.IsPressed(1, Input.RIGHT) and n < last then tonight(n + 1) end
         end
     end
 end

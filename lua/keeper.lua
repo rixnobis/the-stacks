@@ -19,6 +19,11 @@ function onUpdate(self, dt)
     if wait > 0 then return end
     wait = 4096 * 4             -- looks about seven times a second
     local me = Actor.Find("Keeper")
+    if Stacks.reading() then
+        Agent.Stop(me)
+        chasing = false
+        return
+    end
     if near(Entity.GetPosition(self), Player.GetPosition()) then
         Stacks.caught()
         return
