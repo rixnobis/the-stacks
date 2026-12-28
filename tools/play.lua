@@ -42,7 +42,7 @@ local function press(b, on)
 end
 local function say(...) print('PLAY ' .. frame .. ' ' .. string.format(...)) end
 local function wait(n) for _ = 1, n do coroutine.yield() end end
-local function tap(b) press(b, true) wait(6) press(b, false) wait(6) end
+local function tap(b) press(b, true) wait(12) press(b, false) wait(6) end
 
 local function shot(name)
     local ss = PCSX.GPU.takeScreenShot()
