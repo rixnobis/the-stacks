@@ -40,6 +40,9 @@ disc image. `ONLY="chapel reading" ./build.sh` bakes just those rooms, to look a
 game in a headless PCSX-Redux and plays a whole floor on the pad, start to finish. `PLAY_NIGHT=3 PLAY_DODGE=1 PLAY_BLIND=1` plays the third
 night, keeps away from the keeper, and knows only the rooms it has walked into.
 
+Both builds end with `tools/floors.py`, which fails when an exported room has a floor off the ground or in the
+furniture, and `PLAY_PUSH=1 tools/play.sh out shots/` walks at every piece of furniture on the pad.
+
 `tools/repack.sh out` exports again after a change to scripts, texts or sounds, and keeps the baked cameras.
 
 `tools/tour.sh out tour/ [seed] [night]` makes a copy that plays itself with no pad, for a real console: it goes

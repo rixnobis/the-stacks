@@ -4,6 +4,8 @@ Every room is seen from the south, over a low sill where the south wall would be
 doors are in view and north is always up the screen. +X is east, +Z is north, floor at y 0.
 """
 
+import math
+
 from craft import (BRASS, IRON, STATIC, WALL_HEIGHT, Mesh, grid_floor, mesh_c, obj, quat_yaw_pitch, wall)  # noqa: F401
 
 DOOR_W, DOOR_H = 1.4, 2.6
@@ -25,8 +27,9 @@ class Room:
         self.name, self.hx, self.hz, self.doors, self.count = name, hx, hz, doors, count
         self.objects, self.meshes = [], {}
         self.cameras = []   # (name, z from, z to)
-        self.places = {}    # what tools/play.lua walks to: name -> x, z
-        self.solid("floor", grid_floor(-hx, -hz, hx, hz), floor)
+        self.places = {"size": (hx, hz)}    # what tools/play.lua walks to: name -> x, z
+        self.pieces = []    # the furniture's footprints: name, x0, z0, x1, z1
+        self.add("floor", grid_floor(-hx, -hz, hx, hz), floor, extra=[STATIC])
         for d in (1, 2, 4):
             axis, at, a, facing = {1: ("x", hz, hx, -1), 2: ("z", hx, hz, -1), 4: ("z", -hx, hz, +1)}[d]
             opening = (0.0, DOOR_W, DOOR_H) if d in doors else None
@@ -52,7 +55,24 @@ class Room:
         self.add(name, mesh, texture, **kw)
 
     def solid(self, name, mesh, texture, **kw):
-        self.add(name, mesh, texture, extra=[STATIC], **kw)
+        """Furniture: nothing walks into it or stands on it (see lid)."""
+        self.fixed(name, mesh, texture, **kw)
+        x, z = mesh.p[0::3], mesh.p[2::3]
+        self.pieces.append((name, min(x), min(z), max(x), max(z)))
+
+    def lid(self):
+        """What keeps the archivist and the keeper out of the furniture. The exporter makes a floor of
+        everything static that is flat and has headroom, so a static bookcase gets one on its base and
+        one on its top. Only the room's floor and this are static: over each footprint a row of slats,
+        0.5 to 1.2 m up. They leave no headroom below and are too steep to stand on (51 degrees, the
+        exporter's limit is 46; it ignores faces that look down, or a flat one would do). Never drawn."""
+        m = Mesh()
+        for _, x0, z0, x1, z1 in self.pieces:
+            n = math.ceil((z1 - z0) / 0.55)
+            d = (z1 - z0) / n
+            for z in (z0 + k * d for k in range(n)):
+                m.quad((x0, 0.5, z), (x1, 0.5, z), (x1, 0.5 + 1.25 * d, z + d), (x0, 0.5 + 1.25 * d, z + d), (0, 0.62, -0.78))
+        self.add("lid", m, "wood", extra=[STATIC], active=False)
 
     def light(self, name, pos, colour=CANDLE, intensity=1.5, reach=8.0):
         self.objects.append(obj(name, pos, components=[{
@@ -62,7 +82,7 @@ class Room:
     def camera(self, pos, yaw, pitch, h=200, z=None):
         name = f"{self.name} cam {len(self.cameras) + 1}"
         self.objects.append(obj(name, pos, quat_yaw_pitch(yaw, pitch), [{
-            "type": "fixedCamera", "h": h, "layers": 4, "bitDepth": 8, "showAtStart": not self.cameras,
+            "type": "fixedCamera", "h": h, "layers": 8, "bitDepth": 8, "showAtStart": not self.cameras,
             "bakeQuality": "full", "bake": None}]))
         self.cameras.append((name, *(z or (-self.hz, self.hz))))
 
@@ -163,7 +183,7 @@ class Room:
 
     def spots(self, book, key):
         """Two stands: one for a chained book, one for a key. Empty when there is nothing tonight."""
-        self.places = {"book": book, "key": key}
+        self.places.update(book=book, key=key)
         for name, (x, z) in (("book stand", book), ("key stand", key)):
             m = Mesh()
             m.box(x - 0.28, 0.0, z - 0.28, x + 0.28, 0.12, z + 0.28, uv=(1.0, 1.0))
@@ -327,3 +347,9 @@ def alcove():
 
 
 ALL = (reading, aisle, cross, scriptorium, chapel, gallery, alcove)
+
+
+def build(make):
+    r = make()
+    r.lid()
+    return r

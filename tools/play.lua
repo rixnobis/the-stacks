@@ -13,6 +13,8 @@
 -- of the keeper's way on what the game tells a player: he is in the room, or his steps were heard
 -- next door. Without it the archivist walks on as if he was not there. PLAY_BLIND=1 hides the plan of
 -- the floor from the archivist: only rooms walked into are known, with their doors, as for a player.
+-- PLAY_PUSH=1 walks at every piece of furniture in each kind of room, from two sides, with a candle that
+-- does not burn down; PLAY_PUSH=cross does it in that kind of room only. Any run fails when the archivist leaves the floor or stands in the furniture.
 -- PLAY_NIGHT (1 to 4) picks the night on the title, with the buttons that open them all.
 
 local ffi = require('ffi')
@@ -20,6 +22,7 @@ local bit = require('bit')
 local scripts, outdir = os.getenv('PLAY_LUA'), os.getenv('PLAY_OUT')
 local burn = tonumber(os.getenv('PLAY_BURN') or '')
 local meet, dodge, blind = os.getenv('PLAY_MEET'), os.getenv('PLAY_DODGE'), os.getenv('PLAY_BLIND')
+local push = os.getenv('PLAY_PUSH')
 local night = tonumber(os.getenv('PLAY_NIGHT') or 1)
 local startFrame, limit = tonumber(os.getenv('START_FRAME') or 600), tonumber(os.getenv('PLAY_LIMIT') or 60000)
 dofile(scripts .. '/library.lua')
@@ -91,6 +94,7 @@ local function has(mask, b) return bit.band(mask, bit.lshift(1, b)) ~= 0 end
 isCaught = function() return table0 and persist('caught') == 1 end
 
 local at, turned            -- word indices of the player's position and heading
+local eyes, lifted          -- the height of his eyes on the floor; the frame he was first seen off it
 local function here() return ram[at] / M, ram[at + 2] / M end
 local function heading() return ram[turned] / 1024 * math.pi end
 
@@ -112,11 +116,12 @@ local function calibrate(eye)
     local before = ram[turned]
     press(RIGHT, true) wait(20) press(RIGHT, false) wait(8)
     if ram[turned] - before < 60 or ram[turned] - before > 900 then quit(1, 'turning does not move the heading') end
+    eyes = ram[at + 1]
     say('archivist at %06x, heading at %06x', at * 4, turned * 4)
 end
 
--- Walks to (x, z) metres until within `near`, or until stop() says so. False when stuck.
-local function walk(x, z, near, stop)
+-- Walks to (x, z) metres until within `near`, or until stop() says so. False when stuck, for `patience` frames.
+local function walk(x, z, near, stop, patience)
     local idle, bestd = 0, 1e9
     while true do
         if isCaught() then
@@ -140,7 +145,7 @@ local function walk(x, z, near, stop)
         press(UP, math.abs(off) < 0.35)
         press(SQUARE, math.abs(off) < 0.2 and d > 1.5)
         if d < bestd - 0.05 then bestd, idle = d, 0 else idle = idle + 1 end
-        if idle > 240 then
+        if idle > (patience or 240) then
             for _, b in ipairs({ UP, LEFT, RIGHT, SQUARE }) do press(b, false) end
             return false
         end
@@ -182,6 +187,32 @@ local function play()
     wait(150)
     shot('first room')
     calibrate(Blocks[1].arrive[0].y)
+
+    -- walks at every piece of furniture in the room
+    local pushed, kinds, pushes = {}, 0, 0
+    local function shove()
+        local name = block().name
+        if not push or pushed[name] or (push ~= '1' and push ~= name) then return end
+        local wide, deep = Spots[name].size[1] - 1.8, Spots[name].size[2] - 1.8     -- short of the doors
+        local r = persist('room')
+        for _, p in ipairs(Pieces[name]) do
+            local x, z = (p[2] + p[4]) / 2, (p[3] + p[5]) / 2
+            for _, from in ipairs({ { math.max(-wide, math.min(wide, x)), 0 }, { 0, math.max(-deep, math.min(deep, z)) } }) do
+                walk(0, 0, 0.5, nil, 60)
+                walk(from[1], from[2], 0.3, nil, 60)
+                walk(x, z, 0.1, nil, 60)
+                if persist('room') ~= r then quit(1, 'walked out of the ' .. name .. ' room while pushing at the ' .. p[1]) end
+                local hx, hz = here()
+                pushes = pushes + 1
+                if not lifted and hx > p[2] - 0.2 and hx < p[4] + 0.2 and hz > p[3] - 0.2 and hz < p[5] + 0.2 then
+                    quit(1, string.format('stands in the %s of the %s room, at %.2f, %.2f', p[1], name, hx, hz))
+                end
+            end
+        end
+        walk(0, 0, 0.5)
+        pushed[name], kinds = true, kinds + 1
+        say('room %d: pushed at everything in the %s room', persist('room'), name)
+    end
 
     local visited, bumped, loads, worst, catches, dodges = { [1] = true }, false, 0, 0, 0, 0
 
@@ -230,6 +261,7 @@ local function play()
             setPersist('kdoor', 0)
             setPersist('kleft', 60 * 122880)
         end
+        if push then wait(3) setPersist('candle', 540 * 122880) end
         if burn then        -- the last seconds of the candle, to see the night end
             wait(3)
             setPersist('candle', burn * 122880)
@@ -321,6 +353,7 @@ local function play()
 
     local function turn()
         if keeperHere() then error(SEEN) end
+        shove()
         local r, items = persist('room'), persist('items')
         local room = level.rooms[r]
         local book = room.book and not has(items, room.book - 1)
@@ -418,7 +451,7 @@ local function play()
                 shot('the ending')
                 tap(START)
                 wait(240)       -- and back to the title, ready for another floor
-                quit(0, string.format('FINISHED night %d seed %d: %d room changes, slowest %d frames, caught %d times, dodged %d, %d s of candle left, %d frames in all', night, seed, loads, worst, catches, dodges, persist('candle') / 122880, frame))
+                quit(0, string.format('FINISHED night %d seed %d: %d room changes, slowest %d frames, caught %d times, dodged %d, %d s of candle left, %d kinds of room pushed at in %d goes, %d frames in all', night, seed, loads, worst, catches, dodges, persist('candle') / 122880, kinds, pushes, frame))
             end
             hold(other(r, first[goal]))
             if not through(first[goal]) then quit(1, 'door ' .. first[goal] .. ' of room ' .. r .. ' did not open') end
@@ -447,6 +480,16 @@ playListener = PCSX.Events.createEventListener('GPU::Vsync', function()
     if not ok then
         print('PLAY error ' .. tostring(err))
         PCSX.quit(1)
+    end
+    if eyes and not lifted and eyes - ram[at + 1] > 4 then      -- up is minus
+        lifted = frame
+        say('off the floor by %.2f m', (eyes - ram[at + 1]) / M)
+    end
+    if lifted and frame > lifted + 120 then     -- long enough to see where he ends up
+        say('left the floor in room %d, now %.2f m up at %.2f, %.2f', persist('room'), (eyes - ram[at + 1]) / M, here())
+        shot('off the floor')
+        PCSX.quit(1)
+        eyes = nil
     end
     if frame > limit then
         say('out of time in room %d', table0 and persist('room') or 0)

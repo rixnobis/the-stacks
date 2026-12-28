@@ -32,9 +32,10 @@ grep -E "^(${only// /|})\.scene" "$out/project/scenes.txt" > "$out/bake/list.txt
 tr '\n' '\0' < "$out/bake/list.txt" | xargs -0 -P 4 -I{} bash -c 'bake "$1"' _ {}
 [ -z "${ONLY:-}" ] || exit 0
 
-
+python3 "$here/tools/tops.py" "$out/project"
 mapfile -t scenes < <(cut -f1 "$out/project/scenes.txt" | sed "s|^|$out/project/|")
 "$SPLASHPACK_CLI" build "${scenes[@]}" -o "$out/game" | tee "$out/export.txt"
+python3 "$here/tools/floors.py" "$out"
 if [ -n "${ENGINE_CD:-}" ]; then
     "$SPLASHPACK_CLI" disc "${scenes[@]}" --engine "$ENGINE_CD" --project "$out/project" -o "$out/thestacks.bin"
 fi
