@@ -45,8 +45,9 @@ furniture, and `PLAY_PUSH=1 tools/play.sh out shots/` walks at every piece of fu
 
 `tools/repack.sh out` exports again after a change to scripts, texts or sounds, and keeps the baked cameras.
 
-`tools/tour.sh out tour/ [seed] [night]` makes a copy that plays itself with no pad, for a real console: it goes
-through the whole floor and prints each room's frame time and the position of the music.
+`tools/tour.sh out tour/ [seed] [night] [card]` makes a copy that plays itself with no pad, for a real console: it goes
+through the whole floor and prints each room's frame time and the position of the music. Seed 1403 on night 1 sees every kind of
+room in ten doors. It leaves the memory card alone unless the last argument is `save`; `read` and `delete` print what the card holds.
 
 ## The floor
 

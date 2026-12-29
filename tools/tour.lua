@@ -1,16 +1,18 @@
--- lua5.2 tools/tour.lua <build>/project/scripts <seed> [night]: prints a ticker.lua that plays the floor of <seed>
+-- lua5.2 tools/tour.lua <build>/project/scripts <seed> [night] [card]: prints a ticker.lua that plays the floor of <seed>
 -- with no pad and no emulator, for a console on the farm. It starts the run, takes what each room has, goes
 -- through the doors in an order worked out here, shelves the books, and prints for every room its frame time
 -- and where the music is. The archivist stands where the door put him, and the keeper cannot catch him.
+-- card: `save` lets the ending write the memory card in slot 1. `read` and `delete` stay on the title and print
+-- what the card holds, `delete` after removing the save. Without it nothing is written.
 -- Test builds only: write it over scripts/ticker.lua and export again (tools/tour.sh).
-local dir, seed, NIGHT = arg[1], tonumber(arg[2]), tonumber(arg[3] or 3)
+local dir, seed, NIGHT, CARD = arg[1], tonumber(arg[2]), tonumber(arg[3] or 3), arg[4] or "none"
 _G.Library = dofile(dir .. "/library.lua") or _G.Library
 dofile(dir .. "/floor.lua")
 local level
 level, seed = Library.build(seed, Blocks, Nights[NIGHT])
 
 local steps, room, keys, left = {}, 1, {}, level.books
-local taken = {}
+local taken, seen = {}, {}
 local function add(s) steps[#steps + 1] = s end
 local function take()
     local o = level.rooms[room]
@@ -34,6 +36,7 @@ local function go(want)
                 add(tostring(d))
                 local e = level.edges[level.rooms[room].links[d]]
                 room = e.a == room and e.b or e.a
+                seen[#seen + 1] = Blocks[level.rooms[room].block].name
                 take()
             end
             return true
@@ -58,14 +61,35 @@ end
 go(function(r) return r == 1 end)
 add('"s"')
 
+print("-- rooms walked through: " .. table.concat(seen, ", "))
 print("local STEPS = { " .. table.concat(steps, ", ") .. " }")
 print("local SEED, KEEPER, NIGHT = " .. seed .. ", " .. Library.keeper(level) .. ", " .. NIGHT)
+print("local CARD = \"" .. CARD .. "\"")
 print([[
 local n, sum, order, row = 0, 0, nil, nil
 local pressed = Input.IsPressed
-MemCard.Save = function() return false end      -- no save on a farm console's card
+if not MemCard.tour then      -- this file runs twice in a scene
+    local save = MemCard.Save
+    MemCard.tour = true
+    MemCard.Save = function(...)
+        if CARD ~= "save" then return false end      -- a farm console's card is not ours to fill
+        local ok, err = save(...)
+        print("tour: save " .. tostring(ok) .. " " .. tostring(err))
+        return ok, err
+    end
+end
+local function card(when)
+    print("tour: card " .. when .. ", present " .. tostring(MemCard.IsPresent(0)))
+    local free, why = MemCard.FreeBlocks(0)
+    print("tour: free " .. tostring(free) .. " " .. tostring(why))
+    local files, err = MemCard.List(0)
+    if type(files) ~= "table" then print("tour: list " .. tostring(files) .. " " .. tostring(err)) return end
+    for i = 1, #files do print("tour: file " .. tostring(files[i])) end
+    local saved, bad = MemCard.Load(0, "NIGHT")
+    print("tour: load " .. tostring(saved and saved.reached) .. " " .. tostring(bad))
+end
 Input.IsPressed = function(pad, button)
-    if Scene.GetIndex() == 0 then return n == 90 and button == Input.START end
+    if Scene.GetIndex() == 0 then return n == 90 and CARD ~= "read" and CARD ~= "delete" and button == Input.START end
     if Stacks.reading() then return button == Input.CROSS and n % 20 == 15 end      -- closes the page
     return pressed(pad, button)
 end
@@ -76,7 +100,14 @@ function onUpdate(self, dt)
     Stacks.caught = function() end
     if Scene.GetIndex() == 0 then
         if n == 60 then print("tour: title, music " .. tostring(Music and Music.IsPlaying())) end
-        if n == 90 then
+        if n == 61 and CARD ~= "none" then card("at the title") end
+        if n == 70 and CARD == "delete" then
+            local ok, err = MemCard.Delete(0, "NIGHT")
+            print("tour: delete " .. tostring(ok) .. " " .. tostring(err))
+            card("after the delete")
+        end
+        if n == 80 and CARD ~= "none" then print("tour: title stands") end
+        if n == 90 and CARD ~= "read" and CARD ~= "delete" then
             Persist.Set("night", NIGHT)
             Persist.Set("candle", 3000 * 122880)
             Persist.Set("seed", SEED)
