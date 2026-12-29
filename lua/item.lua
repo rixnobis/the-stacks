@@ -3,7 +3,7 @@
 local turn = FixedPoint.new(0)
 
 function onUpdate(self, dt)
-    turn._raw = (turn._raw + 64) % 8192     -- in place: a new number a frame is work for the collector
+    turn._raw = (turn._raw + dt * 77 / 4096) % 8192     -- in place: a new number a frame is work for the collector
     Entity.SetRotationY(self, turn)
 end
 

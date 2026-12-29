@@ -19,8 +19,8 @@ local PAN = { 64, 112, 64, 16 }    -- where a sound through that door sits, 0 le
 local KEYS = { "iron", "brass", "silver" }
 local SAVE = "NIGHT"        -- the memory card save: { reached = n }
 local FADE = 6             -- frames, each way, through a door
-local SAY = 100            -- frames a message stays
 local SECOND = 30 * 4096   -- onUpdate's dt counts 4096 for a thirtieth of a second
+local SAY = 3 * SECOND     -- how long a message stays
 local STUB = 60 * SECOND
 local SNUFF = 60 * SECOND  -- what being caught costs
 local CLOSE = 10000         -- raw units squared: 2.4 m
@@ -30,7 +30,7 @@ local NIGHTS = { "first", "second", "third", "last" }
 local level, room, block
 local night                -- its row of Nights
 local reading              -- the frame a book was opened at; nothing moves until it is closed
-local leaving, frame, sayUntil = nil, 0, 0
+local leaving, frame, saying = nil, 0, 0       -- saying: what is left of the message's time
 local kroom, kdoor, kstep, kleft = 0, 0, 0, 0
 local kgoal, kturn = nil, false  -- the door the keeper will leave by; whether he is walking to it
 local saving               -- the frame to write the card at: it takes seconds, the ending goes up first
@@ -70,7 +70,7 @@ end
 local function say(value)
     text("message", "line", value)
     show("message", true)
-    sayUntil = frame + SAY
+    saying = SAY
 end
 
 local function sound(name, volume, pan)
@@ -344,7 +344,7 @@ local function open(page)
     text("book", "title", page[1])
     for i = 1, 3 do text("book", "line" .. i, page[i + 1] or "") end
     show("message", false)
-    sayUntil = 0
+    saying = 0
     show("book", true)
 end
 
@@ -444,9 +444,9 @@ function Stacks.tick(dt)
         end
         return
     end
-    if sayUntil > 0 and frame >= sayUntil then
-        show("message", false)
-        sayUntil = 0
+    if saying > 0 then
+        saying = saying - dt
+        if saying <= 0 then show("message", false) end
     end
     if room then       -- a run is on: the candle burns, not counting door loads
         kleft = kleft - dt
